@@ -12,11 +12,12 @@ test("the default translation model is GPT-6 Astra", () => {
   assert.equal(TRANSLATION_MODELS[0].id, DEFAULT_TRANSLATION_MODEL_ID);
 });
 
-test("all five models stay selectable", () => {
+test("all six models stay selectable", () => {
   assert.deepEqual(
     TRANSLATION_MODELS.map((model) => model.id),
     [
       "openai/gpt-6-astra",
+      "openai/gpt-6.3-astra",
       "openai/gpt-6.1-sol",
       "openai/gpt-5.4",
       "google/gemini-2.5-flash-lite",

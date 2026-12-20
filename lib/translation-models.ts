@@ -5,6 +5,11 @@ export const TRANSLATION_MODELS = [
     note: "Flagship. Newest OpenAI. Selected by default.",
   },
   {
+    id: "openai/gpt-6.3-astra",
+    label: "GPT-6.3 Astra",
+    note: "Newest. Dec 11, 2026.",
+  },
+  {
     id: "openai/gpt-6.1-sol",
     label: "GPT-6.1 Sol",
     note: "Newer. Faster, cheaper.",
