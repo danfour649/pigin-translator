@@ -37,7 +37,7 @@ export default function EmbedPage() {
         </a>{" "}
         — computer translation anyone can use.{" "}
         <a
-          href="https://pigin-translator.vercel.app"
+          href="https://pigin.ca"
           target="_blank"
           rel="noreferrer"
           className="font-semibold text-green underline-offset-2 hover:underline"

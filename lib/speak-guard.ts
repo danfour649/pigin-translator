@@ -17,7 +17,11 @@ import { getCache } from "@vercel/functions";
  * On Vercel, x-real-ip and x-forwarded-for are replaced with the connecting
  * client. Off Vercel those headers are caller-controlled.
  */
-export const PRODUCTION_SPEAK_HOST = "pigin-translator.vercel.app";
+export const PRODUCTION_SPEAK_HOSTS = [
+  "pigin.ca",
+  "www.pigin.ca",
+  "pigin-translator.vercel.app",
+] as const;
 
 export const SPEAK_LIMITS = {
   burstRequests: 8,
@@ -174,7 +178,7 @@ function headerHost(value: string): string | null {
 }
 
 function hostAllowed(host: string, env: SpeakEnv): boolean {
-  if (host === PRODUCTION_SPEAK_HOST) return true;
+  if ((PRODUCTION_SPEAK_HOSTS as readonly string[]).includes(host)) return true;
   for (const key of [
     "VERCEL_URL",
     "VERCEL_BRANCH_URL",

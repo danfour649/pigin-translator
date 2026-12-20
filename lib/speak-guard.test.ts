@@ -85,6 +85,14 @@ test("production and this deployment's preview hosts are allowed", async () => {
     true,
   );
   assert.equal(
+    (await allow(store, { origin: "https://pigin.ca", ip: "203.0.113.13" })).ok,
+    true,
+  );
+  assert.equal(
+    (await allow(store, { origin: "https://www.pigin.ca", ip: "203.0.113.14" })).ok,
+    true,
+  );
+  assert.equal(
     (await allow(store, { origin: "https://other-project.vercel.app" })).status,
     403,
   );
