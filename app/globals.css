@@ -1,15 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --paper: #f4efe4;
-  --ink: #1c1612;
-  --card: #fffaf3;
-  --line: #e4d7c4;
-  --green: #0e6b4f;
-  --green-ink: #073b2c;
-  --gold: #8a5a12;
-  --clay: #9a3412;
-  --muted: #5e5348;
+  --paper: #f4f8f5;
+  --ink: #0c231a;
+  --card: #ffffff;
+  --line: #d9e7de;
+  --green: #008751;
+  --green-ink: #00522f;
+  --muted: #4a675c;
 }
 
 @theme inline {
@@ -19,8 +17,6 @@
   --color-line: var(--line);
   --color-green: var(--green);
   --color-green-ink: var(--green-ink);
-  --color-gold: var(--gold);
-  --color-clay: var(--clay);
   --color-muted: var(--muted);
   --font-sans: var(--font-noto);
   --font-display: var(--font-fraunces);
@@ -28,8 +24,8 @@
 
 body {
   background:
-    radial-gradient(900px 420px at 0% -10%, rgb(14 107 79 / 0.1), transparent 55%),
-    radial-gradient(720px 380px at 100% 0%, rgb(138 90 18 / 0.14), transparent 48%),
+    radial-gradient(900px 420px at 0% -10%, rgb(0 135 81 / 0.09), transparent 55%),
+    radial-gradient(720px 380px at 100% 0%, rgb(0 82 47 / 0.07), transparent 48%),
     var(--paper);
   color: var(--ink);
   font-family: var(--font-noto), "Noto Sans", sans-serif;
@@ -38,10 +34,10 @@ body {
 @keyframes pigin-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(154 52 18 / 0.4);
+    box-shadow: 0 0 0 0 rgb(0 135 81 / 0.4);
   }
   70% {
-    box-shadow: 0 0 0 10px rgb(154 52 18 / 0);
+    box-shadow: 0 0 0 10px rgb(0 135 81 / 0);
   }
 }
 
