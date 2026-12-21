@@ -925,7 +925,7 @@ export function Translator() {
 
   return (
     <div className="flex flex-col gap-5">
-      <section className="rounded-3xl border border-line bg-card p-4 shadow-[0_18px_50px_rgb(28_22_18_/_0.06)] sm:p-6">
+      <section className="rounded-3xl border border-line bg-card p-4 shadow-[0_18px_50px_rgb(12_35_26_/_0.08)] sm:p-6">
         <label htmlFor="english" className="block text-sm font-semibold">
           English
         </label>
@@ -952,7 +952,7 @@ export function Translator() {
             aria-pressed={listening}
             className={`absolute right-3 bottom-3 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40 ${
               listening
-                ? "listening bg-clay text-card"
+                ? "listening bg-green text-card"
                 : "bg-green-ink text-card hover:bg-green"
             }`}
           >
@@ -1063,12 +1063,12 @@ export function Translator() {
           Shortcut: Ctrl or Command + Enter
         </p>
         {inputError ? (
-          <p role="alert" className="mt-3 text-sm text-clay">
+          <p role="alert" className="mt-3 text-sm text-green-ink">
             {inputError}
           </p>
         ) : null}
         {ready && !ready.ready ? (
-          <p className="mt-3 text-sm text-clay">
+          <p className="mt-3 text-sm text-green-ink">
             The server has no translation credential yet. On Vercel, enable AI
             Gateway and deploy without a key. Locally, set AI_GATEWAY_API_KEY,
             OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env.local.
@@ -1316,7 +1316,7 @@ function LanguageCards({
                     key={index}
                     className={
                       index === activeWord
-                        ? "rounded bg-gold/40 px-0.5 font-semibold"
+                        ? "rounded bg-green/25 px-0.5 font-semibold"
                         : undefined
                     }
                   >
@@ -1426,13 +1426,13 @@ function LanguageCards({
               </p>
             ) : null}
             {side.voiceNote ? (
-              <p className="mt-3 text-sm text-gold">{side.voiceNote}</p>
+              <p className="mt-3 text-sm text-green-ink">{side.voiceNote}</p>
             ) : null}
             {side.audioHint ? (
               <p className="mt-2 text-sm text-muted">{side.audioHint}</p>
             ) : null}
             {side.error ? (
-              <p role="alert" className="mt-3 text-sm text-clay">
+              <p role="alert" className="mt-3 text-sm text-green-ink">
                 {side.error}
               </p>
             ) : null}

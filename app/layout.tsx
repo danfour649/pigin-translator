@@ -15,10 +15,45 @@ const sans = Noto_Sans({
   display: "swap",
 });
 
+const description =
+  "Translate English into Nigerian Pidgin (Naijá) and Yorùbá. Type or use the microphone, then hear the result.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://pigin.ca"),
   title: "Pigin — English to Naijá and Yorùbá",
-  description:
-    "Translate English into Nigerian Pidgin (Naijá) and Yorùbá. Type or use the microphone, then hear the result.",
+  description,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "Pigin — English to Naijá and Yorùbá",
+    description,
+    url: "https://pigin.ca",
+    siteName: "Pigin",
+    type: "website",
+    locale: "en_CA",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Pigin — English to Naijá and Yorùbá",
+    description,
+  },
+};
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Pigin",
+  url: "https://pigin.ca",
+  description,
+  applicationCategory: "EducationalApplication",
+  operatingSystem: "Any",
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "CAD",
+  },
+  inLanguage: ["en", "pcm", "yo"],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -28,6 +63,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${display.variable} ${sans.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         {children}
         <WebAnalytics />
       </body>
