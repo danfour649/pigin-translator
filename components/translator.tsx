@@ -1,20 +1,33 @@
 "use client";
 
-import { addCatalogItem } from "@/lib/catalog";
+import {
+  addCatalogItem,
+  getCatalogSnapshot,
+  getServerCatalogSnapshot,
+  subscribeCatalog,
+} from "@/lib/catalog";
 import {
   EXAMPLE_PHRASES,
   LANGUAGE_IDS,
-  LANGUAGES,
   MAX_SOURCE_LENGTH,
   type LanguageId,
 } from "@/lib/languages";
 import {
   DEFAULT_TRANSLATION_MODEL_ID,
-  isTranslationModelId,
   TRANSLATION_MODELS,
   translationModelById,
   type TranslationModelId,
 } from "@/lib/translation-models";
+import { Adire } from "@/components/brand";
+import { BookmarkIcon, MicIcon, ToneBars } from "@/components/icons";
+import {
+  phraseSize,
+  ResultPane,
+  SAMPLE_ENGLISH,
+  SpeedControl,
+  type SavedCloudAudio,
+  type Side,
+} from "@/components/result-pane";
 import { SavedCatalog } from "@/components/saved-catalog";
 import {
   chooseVoice,
@@ -33,7 +46,6 @@ import {
   audioSessionOf,
   browserSpeechCard,
   cloudSpeakCard,
-  PLAYBACK_SPEEDS,
   type PlaybackSpeed,
   applyPlaybackSpeed,
   playClipToEnd,
@@ -53,7 +65,7 @@ import {
 import { getCachedSpeakClip, storeSpeakClip } from "@/lib/speak-cache";
 import {
   useEffect,
-  useReducer,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -65,22 +77,6 @@ type SpeechVia = "speak" | "replay";
 type ReadyState = {
   ready: boolean;
   provider: string | null;
-};
-
-type Side = {
-  text: string;
-  provider: string | null;
-  model: string | null;
-  error: string | null;
-  voiceNote: string | null;
-  audioHint: string | null;
-  copied: boolean;
-};
-
-type SavedCloudAudio = {
-  url: string;
-  file: File;
-  shareable: boolean;
 };
 
 type HistoryEntry = {
@@ -99,12 +95,6 @@ type SpeechTarget = {
 
 type CloudAudioMap = Record<string, Partial<Record<LanguageId, SavedCloudAudio>>>;
 
-const PROVIDER_LABELS: Record<string, string> = {
-  "ai-gateway": "AI Gateway",
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-};
-
 const EMPTY_SIDES: Record<LanguageId, Side> = {
   naija: blankSide(),
   yoruba: blankSide(),
@@ -115,10 +105,11 @@ export function Translator() {
   const [modelId, setModelId] = useState<TranslationModelId>(
     DEFAULT_TRANSLATION_MODEL_ID,
   );
-  const [bookmarkNoteId, setBookmarkNoteId] = useState<string | null>(null);
+  /** Catalog item id for each translation saved in this session. */
+  const [savedAs, setSavedAs] = useState<Record<string, string>>({});
   const [interim, setInterim] = useState("");
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [openIds, setOpenIds] = useState<string[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
@@ -134,7 +125,6 @@ export function Translator() {
   const [learnLoop, setLearnLoop] = useState(false);
   const learnGen = useRef(0);
   const learnLoopRef = useRef(false);
-  learnLoopRef.current = learnLoop;
   const [speaking, setSpeaking] = useState<SpeechTarget | null>(null);
   const [preparing, setPreparing] = useState<SpeechTarget | null>(null);
   const [ready, setReady] = useState<ReadyState | null>(null);
@@ -153,6 +143,13 @@ export function Translator() {
     () => false,
   );
 
+  const catalog = useSyncExternalStore(
+    subscribeCatalog,
+    getCatalogSnapshot,
+    getServerCatalogSnapshot,
+  );
+
+  const flagRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const copyTimers = useRef<Record<string, number>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -168,9 +165,14 @@ export function Translator() {
     known: boolean;
     providers: Partial<Record<LanguageId, string | null>>;
   }>({ known: false, providers: {} });
-  historyRef.current = history;
-  phaseRef.current = phase;
-  voicesRef.current = voices;
+
+  // Speech runs across awaits, so its handlers read the latest committed values.
+  useLayoutEffect(() => {
+    learnLoopRef.current = learnLoop;
+    historyRef.current = history;
+    phaseRef.current = phase;
+    voicesRef.current = voices;
+  });
 
   useEffect(() => {
     const saved = cloudAudioRef;
@@ -290,7 +292,6 @@ export function Translator() {
     stopListening();
     stopSpeaking();
     setInputError(null);
-    setBookmarkNoteId(null);
     const id = crypto.randomUUID();
     const entry: HistoryEntry = {
       id,
@@ -300,7 +301,8 @@ export function Translator() {
       sides: { naija: blankSide(), yoruba: blankSide() },
     };
     setHistory((current) => [entry, ...current]);
-    setOpenIds([]);
+    setActiveId(id);
+    setLearnTarget(null);
     setPhase("translating");
 
     const outcomes = await Promise.all(
@@ -413,8 +415,9 @@ export function Translator() {
     const entry = historyRef.current.find((item) => item.id === entryId);
     if (!entry || (!entry.sides.naija.text && !entry.sides.yoruba.text)) return;
     const model = translationModelById(entry.modelId);
+    const itemId = crypto.randomUUID();
     addCatalogItem({
-      id: crypto.randomUUID(),
+      id: itemId,
       english: entry.english,
       naija: entry.sides.naija.text,
       yoruba: entry.sides.yoruba.text,
@@ -423,7 +426,7 @@ export function Translator() {
       savedAt: new Date().toISOString(),
       correction: null,
     });
-    setBookmarkNoteId(entryId);
+    setSavedAs((current) => ({ ...current, [entryId]: itemId }));
   }
 
   function stopListening() {
@@ -432,12 +435,24 @@ export function Translator() {
     setPhase((current) => (current === "listening" ? "idle" : current));
   }
 
-  function toggleOpen(entryId: string) {
-    setOpenIds((current) =>
-      current.includes(entryId)
-        ? current.filter((id) => id !== entryId)
-        : [...current, entryId],
-    );
+  /** Put an earlier translation back in the three bands. */
+  function openEntry(entryId: string) {
+    const entry = historyRef.current.find((item) => item.id === entryId);
+    if (!entry) return;
+    const shown = historyRef.current.find((item) => item.id === activeId);
+    const draft = text.trim();
+    stopSpeaking();
+    setLearnTarget(null);
+    // Keep English the visitor typed but has not translated yet.
+    if (!draft || draft === shown?.english) setText(entry.english);
+    setActiveId(entryId);
+    flagRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  function changeSpeed(speed: PlaybackSpeed) {
+    setPlaybackSpeed(speed);
+    const speaker = audioRef.current;
+    if (speaker && !speaker.paused) applyPlaybackSpeed(speaker, speed);
   }
 
   async function loadSpeakStatus() {
@@ -627,6 +642,9 @@ export function Translator() {
     if (!saved && via === "replay" && inflightFetches.current.has(fetchKey)) return;
 
     const generation = ++speakGen.current;
+    // This ends any word-by-word pass, so its highlight has to go too.
+    learnGen.current += 1;
+    setLearnWord(null);
     clearSpeechWatch(speechWatch);
     haltPlayback(audioRef);
     setSpeaking(null);
@@ -923,738 +941,274 @@ export function Translator() {
   const listening = phase === "listening";
   const translating = phase === "translating";
 
+  const active = history.find((entry) => entry.id === activeId) ?? null;
+  const activeSaved =
+    active !== null &&
+    catalog.some((item) => item.id === savedAs[active.id]);
+  const canSave =
+    active?.status === "ready" &&
+    Boolean(active.sides.naija.text || active.sides.yoruba.text);
+  const draft = text.trim();
+
+  function resultPane(language: LanguageId, edge: "left" | "right", className: string) {
+    const entryId = active?.id ?? null;
+    return (
+      <ResultPane
+        language={language}
+        edge={edge}
+        className={className}
+        status={active?.status ?? "placeholder"}
+        side={(active?.sides ?? EMPTY_SIDES)[language]}
+        clip={(entryId && cloudAudio[entryId]?.[language]) || null}
+        sourceNote={
+          active && draft !== active.english ? oneLine(active.english) : null
+        }
+        canPlay={canSpeak || Boolean(providers[language])}
+        translating={translating}
+        preparing={matchesSpeech(preparing, entryId, language)}
+        speaking={matchesSpeech(speaking, entryId, language)}
+        learnOpen={
+          learnTarget !== null &&
+          learnTarget.entryId === entryId &&
+          learnTarget.language === language
+        }
+        activeWord={
+          learnWord?.entryId === entryId && learnWord?.language === language
+            ? learnWord.index
+            : null
+        }
+        loop={learnLoop}
+        speed={playbackSpeed}
+        getSpeaker={() => audioRef.current}
+        onLoadClip={loadAndPlayClip}
+        onLearn={() => entryId && onLearn(entryId, language)}
+        onLearnWords={() => entryId && void learnWords(entryId, language)}
+        onLoopChange={setLearnLoop}
+        onSpeedChange={changeSpeed}
+        onSpeak={() => entryId && void speakEntry(entryId, language, "speak")}
+        onReplay={() => entryId && void speakEntry(entryId, language, "replay")}
+        onStop={stopSpeaking}
+        onCopy={() => entryId && void onCopy(entryId, language)}
+        onDownload={() => entryId && onDownloadAudio(entryId, language)}
+        onShare={() => entryId && void onShareAudio(entryId, language)}
+      />
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-5">
-      <section className="rounded-3xl border border-line bg-card p-4 shadow-[0_18px_50px_rgb(12_35_26_/_0.08)] sm:p-6">
-        <label htmlFor="english" className="block text-sm font-semibold">
-          English
-        </label>
-        <div className="relative mt-2">
-          <textarea
-            id="english"
-            value={text}
-            maxLength={MAX_SOURCE_LENGTH}
-            rows={6}
-            placeholder="Type English, or use the microphone."
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                event.preventDefault();
-                void onTranslate();
-              }
-            }}
-            className="w-full resize-y rounded-2xl border border-line bg-white px-4 py-3 pr-16 text-base leading-relaxed text-ink outline-none placeholder:text-muted/70 focus-visible:border-green focus-visible:ring-2 focus-visible:ring-green/30"
-          />
-          <button
-            type="button"
-            onClick={toggleListening}
-            disabled={!canListen || translating}
-            aria-pressed={listening}
-            className={`absolute right-3 bottom-3 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40 ${
-              listening
-                ? "listening bg-green text-card"
-                : "bg-green-ink text-card hover:bg-green"
-            }`}
-          >
-            <MicIcon />
-            <span className="sr-only">
-              {listening ? "Stop microphone" : "Start microphone"}
-            </span>
-          </button>
-        </div>
-        <div className="mt-2 flex items-start justify-between gap-3 text-sm text-muted">
-          <p aria-live="polite">
+    <div>
+      {/*
+       * The flag is the layout: English in the white band, a translation in
+       * each green band. English comes first in the document, so it is also
+       * first to tab to and first on a phone, where the bands stack.
+       */}
+      <div
+        ref={flagRef}
+        className="grid @2xl:grid-cols-2 @5xl:min-h-[min(92svh,56rem)] @5xl:grid-cols-3 @5xl:grid-rows-[1fr_auto]"
+      >
+        <section
+          aria-labelledby="english-title"
+          className="on-white flex flex-col bg-white px-5 pt-6 pb-8 @2xl:col-span-2 @2xl:px-8 @5xl:order-2 @5xl:col-span-1 @5xl:pt-(--flag-top) @7xl:px-10"
+        >
+          <h2 id="english-title" className="display pane-title">
+            <span className="@5xl:block">Say it in</span>{" "}
+            <span className="@5xl:block">English.</span>
+          </h2>
+          <p aria-live="polite" className="mt-2 text-base text-soft">
             {listening
               ? interim || "Listening for English…"
               : canListen
-                ? "The microphone listens for English and fills both translations."
-                : "This browser cannot use the microphone. Type instead."}
+                ? "Type it, or tap the microphone"
+                : "Type it here"}
           </p>
-          <p className="shrink-0 tabular-nums">
-            {text.length}/{MAX_SOURCE_LENGTH}
-          </p>
-        </div>
 
-        <div className="mt-4 flex flex-wrap gap-2" aria-label="Example phrases">
-          {EXAMPLE_PHRASES.map((phrase) => (
+          <div className="mt-6 flex flex-1 flex-col @5xl:mt-8">
+            <label htmlFor="english" className="sr-only">
+              English
+            </label>
+            <textarea
+              id="english"
+              value={text}
+              maxLength={MAX_SOURCE_LENGTH}
+              rows={3}
+              placeholder={SAMPLE_ENGLISH}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                  event.preventDefault();
+                  void onTranslate();
+                }
+              }}
+              className={`field-sizing-content max-h-[28rem] min-h-36 w-full flex-1 resize-none rounded-2xl border-2 border-flag bg-white px-4 py-3 font-medium placeholder:font-normal placeholder:text-soft/75 ${phraseSize(text.length)}`}
+            />
+            <div className="mt-2 flex justify-between gap-3 text-sm text-soft">
+              <p className="pointer-coarse:invisible">
+                Ctrl or ⌘ + Enter to translate
+              </p>
+              <p className="tabular-nums">
+                {text.length}/{MAX_SOURCE_LENGTH}
+              </p>
+            </div>
+            {text ? null : (
+              <div
+                role="group"
+                aria-label="Example phrases"
+                className="mt-3 flex flex-wrap gap-2"
+              >
+                {EXAMPLE_PHRASES.map((phrase) => (
+                  <button
+                    key={phrase}
+                    type="button"
+                    onClick={() => setText(phrase)}
+                    className="rounded-full bg-mist px-3.5 py-2 text-left text-sm hover:bg-mint"
+                  >
+                    {phrase}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-6 flex items-center gap-2">
             <button
-              key={phrase}
               type="button"
-              onClick={() => setText(phrase)}
-              className="rounded-full border border-line bg-white px-3 py-1.5 text-left text-sm text-ink hover:border-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
+              onClick={toggleListening}
+              disabled={!canListen || translating}
+              aria-pressed={listening}
+              aria-label={listening ? "Stop microphone" : "Start microphone"}
+              title={
+                canListen
+                  ? "Say it in English"
+                  : "This browser cannot use the microphone"
+              }
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40 ${
+                listening
+                  ? "listening bg-flag text-white"
+                  : "bg-mist text-flag hover:bg-mint"
+              }`}
             >
-              {phrase}
+              <MicIcon className="h-6 w-6" />
             </button>
-          ))}
-        </div>
+            <button
+              type="button"
+              onClick={() => void onTranslate()}
+              disabled={translating || draft.length === 0}
+              className="flex h-14 flex-1 items-center justify-center gap-3 rounded-full bg-flag px-6 text-lg font-semibold text-white hover:bg-forest disabled:cursor-not-allowed disabled:bg-mist disabled:text-soft"
+            >
+              {translating ? <ToneBars /> : null}
+              {translating ? "Translating…" : "Translate"}
+            </button>
+            <button
+              type="button"
+              onClick={() => active && onBookmark(active.id)}
+              disabled={!canSave || activeSaved}
+              aria-label={
+                activeSaved ? "Translation saved" : "Save this translation"
+              }
+              title={activeSaved ? "Saved in this browser" : "Save"}
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-mist text-flag hover:bg-mint disabled:cursor-not-allowed ${
+                activeSaved ? "" : "disabled:opacity-40"
+              }`}
+            >
+              <BookmarkIcon className="h-6 w-6" filled={activeSaved} />
+            </button>
+          </div>
+          <p role="status" className="sr-only">
+            {activeSaved ? "Saved in this browser." : ""}
+          </p>
 
-        <div className="mt-5">
-          <label htmlFor="translation-model" className="text-sm font-semibold">
-            Translation model
-          </label>
-          <select
-            id="translation-model"
-            name="translation-model"
-            value={modelId}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (isTranslationModelId(next)) setModelId(next);
-            }}
-            className="mt-2 h-12 w-full rounded-2xl border border-line bg-white px-3 text-sm text-ink hover:border-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-          >
+          {inputError ? (
+            <p role="alert" className="mt-3 text-base text-alert">
+              {inputError}
+            </p>
+          ) : null}
+          {ready && !ready.ready ? (
+            <p className="mt-3 text-sm text-alert">
+              The server has no translation credential yet. On Vercel, enable AI
+              Gateway and deploy without a key. Locally, set AI_GATEWAY_API_KEY,
+              OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env.local.
+            </p>
+          ) : null}
+        </section>
+
+        {resultPane("naija", "left", "@5xl:order-1")}
+        {resultPane(
+          "yoruba",
+          "right",
+          "border-t border-white/40 @2xl:border-t-0 @2xl:border-l @5xl:order-3 @5xl:border-l-0",
+        )}
+        <div className="order-last col-span-full bg-field @7xl:hidden">
+          <Adire className="h-12 text-white/40" />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-x-12 gap-y-6 border-b border-line px-5 py-6 @2xl:px-8 @7xl:px-12">
+        <fieldset className="min-w-0">
+          <legend className="text-sm font-semibold">Translation model</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
             {TRANSLATION_MODELS.map((model) => (
-              <option key={model.id} value={model.id}>
+              <label
+                key={model.id}
+                className="relative flex h-10 cursor-pointer items-center rounded-full bg-mist px-4 text-sm font-semibold hover:bg-mint has-checked:bg-flag has-checked:text-white"
+              >
+                <input
+                  type="radio"
+                  name="translation-model"
+                  value={model.id}
+                  checked={modelId === model.id}
+                  onChange={() => setModelId(model.id)}
+                  className="sr-only"
+                />
                 {model.label}
-              </option>
+              </label>
             ))}
-          </select>
-          <p className="mt-1.5 text-sm text-muted">
+          </div>
+          <p className="mt-2 text-sm text-soft">
             {translationModelById(modelId).note}{" "}
             <span className="font-mono text-xs">{modelId}</span>
           </p>
-        </div>
+        </fieldset>
+        <SpeedControl speed={playbackSpeed} onChange={changeSpeed} />
+      </div>
 
-        <div className="mt-5">
-          <span id="speech-speed-label" className="text-sm font-semibold">
-            Speech speed
-          </span>
-          <div
-            role="group"
-            aria-labelledby="speech-speed-label"
-            className="mt-2 flex gap-2"
-          >
-            {PLAYBACK_SPEEDS.map((speed) => (
-              <button
-                key={speed}
-                type="button"
-                aria-pressed={playbackSpeed === speed}
-                onClick={() => {
-                  setPlaybackSpeed(speed);
-                  const active = audioRef.current;
-                  if (active && !active.paused) {
-                    applyPlaybackSpeed(active, speed);
-                  }
-                }}
-                className={
-                  playbackSpeed === speed
-                    ? "h-10 flex-1 rounded-full border border-green bg-green px-3 text-sm font-semibold text-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                    : "h-10 flex-1 rounded-full border border-line bg-white px-3 text-sm text-ink hover:border-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                }
-              >
-                {speed}×
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 text-sm text-muted">
-            Slower speeds make the pronunciation easier to hear. Applies to
-            Speak and Replay.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void onTranslate()}
-          disabled={translating || text.trim().length === 0}
-          className="mt-5 flex h-12 w-full items-center justify-center rounded-2xl bg-green px-5 text-base font-semibold text-card hover:bg-green-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-50"
+      {history.length > 1 ? (
+        <section
+          aria-labelledby="session-title"
+          className="border-b border-line px-5 py-10 @2xl:px-8 @7xl:px-12"
         >
-          {translating ? "Translating…" : "Translate"}
-        </button>
-        <p className="mt-2 text-center text-sm text-muted">
-          Shortcut: Ctrl or Command + Enter
-        </p>
-        {inputError ? (
-          <p role="alert" className="mt-3 text-sm text-green-ink">
-            {inputError}
-          </p>
-        ) : null}
-        {ready && !ready.ready ? (
-          <p className="mt-3 text-sm text-green-ink">
-            The server has no translation credential yet. On Vercel, enable AI
-            Gateway and deploy without a key. Locally, set AI_GATEWAY_API_KEY,
-            OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env.local.
-          </p>
-        ) : null}
-      </section>
-
-      {history.length === 0 ? (
-        <>
-          <LanguageCards
-            entryId={null}
-            status="placeholder"
-            sides={EMPTY_SIDES}
-            clips={{}}
-            speaking={speaking}
-            preparing={preparing}
-            canSpeak={canSpeak}
-            providers={providers}
-            translating={translating}
-            showReplay={false}
-            live
-            learnTarget={null}
-            learnWord={null}
-            learnLoop={false}
-            getSpeaker={() => audioRef.current}
-            onLoadClip={loadAndPlayClip}
-            onLearn={() => {}}
-            onLearnWords={() => {}}
-            onLoopChange={setLearnLoop}
-            onSpeak={() => {}}
-            onReplay={() => {}}
-            onStop={stopSpeaking}
-            onCopy={() => {}}
-            onDownload={() => {}}
-            onShare={() => {}}
-          />
-          <BookmarkControl
-            disabled
-            noted={false}
-            onBookmark={() => {}}
-          />
-        </>
-      ) : (
-        <ol className="flex flex-col gap-4" aria-label="Translations">
-          {history.map((entry, index) => {
-            const expanded = index === 0 || openIds.includes(entry.id);
-            const speechActive =
-              speaking?.entryId === entry.id || preparing?.entryId === entry.id;
-            return expanded ? (
-              <li
-                key={entry.id}
-                id={`translation-${entry.id}`}
-                className="flex flex-col gap-5"
-              >
-                <div className="flex items-start justify-between gap-3 px-1">
-                  <p className="min-w-0 text-sm leading-relaxed">
-                    <span className="font-semibold text-ink">English</span>
-                    <span className="mt-1 block text-base whitespace-pre-wrap text-ink">
-                      {entry.english}
-                    </span>
-                  </p>
-                  {index === 0 ? null : (
-                    <button
-                      type="button"
-                      onClick={() => toggleOpen(entry.id)}
-                      aria-expanded={true}
-                      className="shrink-0 rounded-full border border-line bg-card px-3 py-1.5 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                    >
-                      Show less
-                    </button>
-                  )}
-                </div>
-                <LanguageCards
-                  entryId={entry.id}
-                  status={entry.status}
-                  sides={entry.sides}
-                  clips={cloudAudio[entry.id] ?? {}}
-                  speaking={speaking}
-                  preparing={preparing}
-                  canSpeak={canSpeak}
-                  providers={providers}
-                  translating={translating}
-                  showReplay
-                  live={index === 0}
-                  learnTarget={learnTarget}
-                  learnWord={learnWord}
-                  learnLoop={learnLoop}
-                  getSpeaker={() => audioRef.current}
-                  onLoadClip={loadAndPlayClip}
-                  onLearn={(language) => onLearn(entry.id, language)}
-                  onLearnWords={(language) => void learnWords(entry.id, language)}
-                  onLoopChange={setLearnLoop}
-                  onSpeak={(language) => void speakEntry(entry.id, language, "speak")}
-                  onReplay={(language) => void speakEntry(entry.id, language, "replay")}
-                  onStop={stopSpeaking}
-                  onCopy={(language) => void onCopy(entry.id, language)}
-                  onDownload={(language) => onDownloadAudio(entry.id, language)}
-                  onShare={(language) => void onShareAudio(entry.id, language)}
-                />
-                <BookmarkControl
-                  disabled={
-                    entry.status !== "ready" ||
-                    (!entry.sides.naija.text && !entry.sides.yoruba.text)
-                  }
-                  noted={bookmarkNoteId === entry.id}
-                  onBookmark={() => onBookmark(entry.id)}
-                />
+          <h2 id="session-title" className="display text-3xl">
+            This session
+          </h2>
+          <ol className="mt-4 divide-y divide-line">
+            {history.map((entry) => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  onClick={() => openEntry(entry.id)}
+                  aria-current={entry.id === activeId ? "true" : undefined}
+                  className="grid w-full gap-x-8 gap-y-1 rounded-xl px-3 py-3.5 text-left hover:bg-mist aria-[current]:bg-mist @2xl:grid-cols-3"
+                >
+                  <span className="truncate font-semibold">
+                    {oneLine(entry.english)}
+                  </span>
+                  <span lang="pcm" className="truncate text-soft">
+                    {entry.status === "pending"
+                      ? "Translating…"
+                      : sidePreview(entry.sides.naija)}
+                  </span>
+                  <span lang="yo" className="truncate text-soft">
+                    {entry.status === "pending"
+                      ? ""
+                      : sidePreview(entry.sides.yoruba)}
+                  </span>
+                </button>
               </li>
-            ) : (
-              <CompactHistoryRow
-                key={entry.id}
-                entry={entry}
-                speechActive={speechActive}
-                onOpen={toggleOpen}
-                onStop={stopSpeaking}
-              />
-            );
-          })}
-        </ol>
-      )}
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       <SavedCatalog />
-
-      <section className="px-1 text-sm leading-relaxed text-muted">
-        <h2 className="font-semibold text-ink">Browser speech</h2>
-        <p className="mt-1">
-          The microphone uses the Web Speech API in this browser. Chrome and
-          Edge can listen. Safari often cannot, Firefox support varies, and iOS
-          is the most limited. Pigin does not upload microphone audio. When
-          Spitch is configured, Yorùbá Speak plays that voice. When Azure
-          Speech is configured, Naijá Speak plays that voice. After that voice
-          plays, Replay plays that recording again without requesting another
-          one. If it has not been fetched yet, Replay fetches it once and then
-          keeps it. Download or share can attach the MP3 in WhatsApp or
-          Messages. If Speak uses this browser instead, there is no audio
-          file. This browser
-          rarely has a Yorùbá voice and has no dedicated Naijá voice. See the
-          README.
-        </p>
-      </section>
-    </div>
-  );
-}
-
-function LanguageCards({
-  entryId,
-  status,
-  sides,
-  clips,
-  speaking,
-  preparing,
-  canSpeak,
-  providers,
-  translating,
-  showReplay,
-  live,
-  learnTarget,
-  learnWord,
-  learnLoop,
-  getSpeaker,
-  onLoadClip,
-  onLearn,
-  onLearnWords,
-  onLoopChange,
-  onSpeak,
-  onReplay,
-  onStop,
-  onCopy,
-  onDownload,
-  onShare,
-}: {
-  entryId: string | null;
-  status: "placeholder" | "pending" | "ready";
-  sides: Record<LanguageId, Side>;
-  clips: Partial<Record<LanguageId, SavedCloudAudio>>;
-  speaking: SpeechTarget | null;
-  preparing: SpeechTarget | null;
-  canSpeak: boolean;
-  providers: Partial<Record<LanguageId, string | null>>;
-  translating: boolean;
-  showReplay: boolean;
-  live: boolean;
-  learnTarget: { entryId: string; language: LanguageId } | null;
-  learnWord: { entryId: string; language: LanguageId; index: number } | null;
-  learnLoop: boolean;
-  getSpeaker: () => HTMLAudioElement | null;
-  onLoadClip: (url: string) => void;
-  onLearn: (language: LanguageId) => void;
-  onLearnWords: (language: LanguageId) => void;
-  onLoopChange: (loop: boolean) => void;
-  onSpeak: (language: LanguageId) => void;
-  onReplay: (language: LanguageId) => void;
-  onStop: () => void;
-  onCopy: (language: LanguageId) => void;
-  onDownload: (language: LanguageId) => void;
-  onShare: (language: LanguageId) => void;
-}) {
-  return (
-    <div className="grid gap-5 md:grid-cols-2">
-      {LANGUAGE_IDS.map((language) => {
-        const item = LANGUAGES[language];
-        const side = sides[language];
-        const providerLabel = side.provider
-          ? (PROVIDER_LABELS[side.provider] ?? side.provider)
-          : null;
-        const modelLabel =
-          side.model && isTranslationModelId(side.model)
-            ? translationModelById(side.model).label
-            : side.model;
-        const thisSpeaking = matchesSpeech(speaking, entryId, language);
-        const thisPreparing = matchesSpeech(preparing, entryId, language);
-        const learnOpen =
-          learnTarget?.entryId === entryId && learnTarget?.language === language;
-        const activeWord =
-          learnWord?.entryId === entryId && learnWord?.language === language
-            ? learnWord.index
-            : null;
-        const canPlay = canSpeak || Boolean(providers[language]);
-        const saved = clips[language];
-        const canReplay = Boolean(saved) || canPlay;
-        const speakLabel = thisSpeaking && speaking?.via === "speak";
-        const replayLabel = thisSpeaking && speaking?.via === "replay";
-        return (
-          <section
-            key={language}
-            className="rounded-3xl border border-line bg-card p-4 sm:p-6"
-            aria-live={live ? "polite" : undefined}
-          >
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-3xl text-ink">{item.label}</h2>
-              {providerLabel ? (
-                <p className="text-right text-sm text-muted">
-                  via {providerLabel}
-                  {modelLabel ? ` · ${modelLabel}` : ""}
-                </p>
-              ) : null}
-            </div>
-            <p
-              lang={item.htmlLang}
-              className="mt-3 min-h-24 text-lg leading-relaxed whitespace-pre-wrap"
-            >
-              {side.text && activeWord !== null ? (
-                splitWords(side.text).map((word, index) => (
-                  <span
-                    key={index}
-                    className={
-                      index === activeWord
-                        ? "rounded bg-green/25 px-0.5 font-semibold"
-                        : undefined
-                    }
-                  >
-                    {word}{" "}
-                  </span>
-                ))
-              ) : side.text ? (
-                side.text
-              ) : (
-                <span className="text-muted">
-                  {status === "pending"
-                    ? "Translating…"
-                    : `The ${item.description} translation will show up here.`}
-                </span>
-              )}
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => onSpeak(language)}
-                disabled={!side.text || !canPlay || translating || thisPreparing}
-                aria-busy={thisPreparing && preparing?.via === "speak"}
-                aria-label={`Speak ${item.label}`}
-                className="rounded-full bg-green-ink px-4 py-2 text-sm font-semibold text-card hover:bg-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {speakLabel ? "Speaking…" : "Speak"}
-              </button>
-              {showReplay ? (
-                <button
-                  type="button"
-                  onClick={() => onReplay(language)}
-                  disabled={!side.text || !canReplay || translating || thisPreparing}
-                  aria-busy={thisPreparing && preparing?.via === "replay"}
-                  aria-label={`Replay ${item.label}`}
-                  className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {replayLabel ? "Replaying…" : "Replay"}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={onStop}
-                disabled={!thisSpeaking && !thisPreparing}
-                aria-label={`Stop ${item.label}`}
-                className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Stop
-              </button>
-              <button
-                type="button"
-                onClick={() => onCopy(language)}
-                disabled={!side.text}
-                aria-label={`Copy ${item.label}`}
-                className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {side.copied ? "Copied" : "Copy"}
-              </button>
-              {saved ? (
-                <button
-                  type="button"
-                  onClick={() => onDownload(language)}
-                  aria-label={`Download ${item.label} audio`}
-                  title="Download an MP3 you can attach in WhatsApp or Messages"
-                  className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                >
-                  Download
-                </button>
-              ) : null}
-              {saved?.shareable ? (
-                <button
-                  type="button"
-                  onClick={() => onShare(language)}
-                  aria-label={`Share ${item.label} audio`}
-                  title="Open the share sheet to attach this MP3"
-                  className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                >
-                  Share
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => onLearn(language)}
-                disabled={!side.text || !canPlay || translating}
-                aria-expanded={learnOpen}
-                aria-label={`Learn ${item.label} pronunciation`}
-                title="Practise: play the recording with controls, or hear it word by word"
-                className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Learn
-              </button>
-            </div>
-            {learnOpen ? (
-              <LearnPlayer
-                url={saved?.url ?? null}
-                getSpeaker={getSpeaker}
-                onLoadClip={onLoadClip}
-                loop={learnLoop}
-                onLoopChange={onLoopChange}
-                wordsActive={activeWord !== null}
-                onWords={() => onLearnWords(language)}
-                onStop={onStop}
-              />
-            ) : null}
-            {saved ? (
-              <p className="mt-3 text-sm text-muted">
-                This MP3 can be attached in WhatsApp or Messages.
-              </p>
-            ) : null}
-            {side.voiceNote ? (
-              <p className="mt-3 text-sm text-green-ink">{side.voiceNote}</p>
-            ) : null}
-            {side.audioHint ? (
-              <p className="mt-2 text-sm text-muted">{side.audioHint}</p>
-            ) : null}
-            {side.error ? (
-              <p role="alert" className="mt-3 text-sm text-green-ink">
-                {side.error}
-              </p>
-            ) : null}
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-function formatClock(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
-/**
- * Learn mode player: the controls a learner actually asked for — play and
- * pause, a seek bar, a 5-second rewind, looping, and a word-by-word pass
- * that speaks each word separately with pauses between. It drives the
- * shared page audio element, so it agrees with Speak/Replay about what
- * is playing, and the Speech speed control applies to everything here.
- */
-function LearnPlayer({
-  url,
-  getSpeaker,
-  onLoadClip,
-  loop,
-  onLoopChange,
-  wordsActive,
-  onWords,
-  onStop,
-}: {
-  url: string | null;
-  getSpeaker: () => HTMLAudioElement | null;
-  onLoadClip: (url: string) => void;
-  loop: boolean;
-  onLoopChange: (loop: boolean) => void;
-  wordsActive: boolean;
-  onWords: () => void;
-  onStop: () => void;
-}) {
-  const [, tick] = useReducer((count: number) => count + 1, 0);
-  useEffect(() => {
-    const timer = window.setInterval(tick, 250);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const audio = getSpeaker();
-  const loaded = Boolean(audio && url && audio.src === url);
-  const duration = loaded && audio ? audio.duration || 0 : 0;
-  const current = loaded && audio ? audio.currentTime || 0 : 0;
-  const playing = loaded && audio ? !audio.paused && !audio.ended : false;
-
-  const togglePlay = () => {
-    if (!url) return;
-    const speaker = getSpeaker();
-    if (!speaker || speaker.src !== url || speaker.ended) {
-      onLoadClip(url);
-      return;
-    }
-    if (speaker.paused) void speaker.play().catch(() => {});
-    else speaker.pause();
-  };
-
-  return (
-    <div className="mt-4 rounded-2xl border border-line bg-paper p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={togglePlay}
-          disabled={!url}
-          aria-label={playing ? "Pause the recording" : "Play the recording"}
-          className="rounded-full bg-green-ink px-4 py-2 text-sm font-semibold text-card hover:bg-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {playing ? "Pause" : "Play"}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const speaker = getSpeaker();
-            if (speaker && url && speaker.src === url) {
-              speaker.currentTime = Math.max(0, speaker.currentTime - 5);
-            }
-          }}
-          disabled={!loaded}
-          aria-label="Back 5 seconds"
-          className="rounded-full border border-line px-3 py-2 text-sm font-semibold hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          ⏪ 5s
-        </button>
-        <span className="text-sm tabular-nums text-muted">
-          {formatClock(current)} / {formatClock(duration)}
-        </span>
-        <button
-          type="button"
-          aria-pressed={loop}
-          onClick={() => {
-            const next = !loop;
-            onLoopChange(next);
-            const speaker = getSpeaker();
-            if (speaker && url && speaker.src === url) speaker.loop = next;
-          }}
-          className={
-            loop
-              ? "rounded-full border border-green bg-green px-3 py-2 text-sm font-semibold text-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-              : "rounded-full border border-line px-3 py-2 text-sm font-semibold hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-          }
-        >
-          Loop
-        </button>
-        {wordsActive ? (
-          <button
-            type="button"
-            onClick={onStop}
-            className="rounded-full border border-line px-3 py-2 text-sm font-semibold hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-          >
-            Stop words
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onWords}
-            className="rounded-full border border-line px-3 py-2 text-sm font-semibold hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-          >
-            Word by word
-          </button>
-        )}
-      </div>
-      <input
-        type="range"
-        min={0}
-        max={duration || 0}
-        step={0.1}
-        value={Math.min(current, duration || 0)}
-        disabled={!loaded}
-        aria-label="Seek through the recording"
-        onChange={(event) => {
-          const speaker = getSpeaker();
-          if (speaker && url && speaker.src === url) {
-            speaker.currentTime = Number(event.target.value);
-          }
-        }}
-        className="mt-3 w-full accent-green"
-      />
-      <p className="mt-2 text-sm text-muted">
-        {url
-          ? "Practise with the recording: pause it, rewind, loop it, or hear the sentence word by word with pauses between the words. Speech speed applies here too."
-          : "Press Speak once and the recording will load here with these controls. Word by word works right away — it fetches each word on its own."}
-      </p>
-    </div>
-  );
-}
-
-function CompactHistoryRow({
-  entry,
-  speechActive,
-  onOpen,
-  onStop,
-}: {
-  entry: HistoryEntry;
-  speechActive: boolean;
-  onOpen: (id: string) => void;
-  onStop: () => void;
-}) {
-  const detail =
-    entry.status === "pending"
-      ? "Translating…"
-      : `Naijá: ${sidePreview(entry.sides.naija)} · Yorùbá: ${sidePreview(entry.sides.yoruba)}`;
-  return (
-    <li id={`translation-${entry.id}`} className="flex items-stretch gap-2">
-      <button
-        type="button"
-        aria-expanded={false}
-        onClick={() => onOpen(entry.id)}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-line bg-card px-3 py-2 text-left hover:border-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-ink">
-            {oneLine(entry.english)}
-          </span>
-          <span className="mt-0.5 block truncate text-xs text-muted">{detail}</span>
-        </span>
-        <span className="shrink-0 text-sm font-semibold text-green-ink">Open</span>
-      </button>
-      {speechActive ? (
-        <button
-          type="button"
-          onClick={onStop}
-          className="shrink-0 rounded-2xl border border-line bg-card px-3 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-        >
-          Stop
-        </button>
-      ) : null}
-    </li>
-  );
-}
-
-function BookmarkControl({
-  disabled,
-  noted,
-  onBookmark,
-}: {
-  disabled: boolean;
-  noted: boolean;
-  onBookmark: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <button
-        type="button"
-        onClick={onBookmark}
-        disabled={disabled}
-        className="rounded-full border border-line bg-card px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        Bookmark this translation
-      </button>
-      {noted ? (
-        <p aria-live="polite" className="text-sm text-green-ink">
-          Saved in this browser.
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -1746,21 +1300,4 @@ function recognitionErrorMessage(code: string) {
     default:
       return "Speech recognition stopped unexpectedly.";
   }
-}
-
-function MicIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M6 11a6 6 0 0 0 12 0" strokeLinecap="round" />
-      <path d="M12 17v4M8 21h8" strokeLinecap="round" />
-    </svg>
-  );
 }

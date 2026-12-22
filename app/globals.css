@@ -1,52 +1,178 @@
 @import "tailwindcss";
 
+/*
+ * Pigin is green and white, laid out as the Nigerian flag. --flag is the
+ * flag green, for marks and buttons. --field is the same green a step
+ * darker, so small white text on the big bands clears WCAG AA.
+ */
 :root {
-  --paper: #f4f8f5;
-  --ink: #0c231a;
-  --card: #ffffff;
-  --line: #d9e7de;
-  --green: #008751;
-  --green-ink: #00522f;
-  --muted: #4a675c;
+  --flag: #008751;
+  --field: #00784a;
+  --forest: #003a24;
+  --ink: #06281a;
+  --soft: #456557;
+  --mist: #edf6f1;
+  --line: #cbe0d5;
+  --mint: #d8f2e4;
+  --alert: #9f2a1f;
 }
 
 @theme inline {
-  --color-paper: var(--paper);
+  --color-flag: var(--flag);
+  --color-field: var(--field);
+  --color-forest: var(--forest);
   --color-ink: var(--ink);
-  --color-card: var(--card);
+  --color-soft: var(--soft);
+  --color-mist: var(--mist);
   --color-line: var(--line);
-  --color-green: var(--green);
-  --color-green-ink: var(--green-ink);
-  --color-muted: var(--muted);
-  --font-sans: var(--font-noto);
-  --font-display: var(--font-fraunces);
+  --color-mint: var(--mint);
+  --color-alert: var(--alert);
+  --font-sans: var(--font-radio-canada);
+  --font-display: var(--font-ojuju);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background:
-    radial-gradient(900px 420px at 0% -10%, rgb(0 135 81 / 0.09), transparent 55%),
-    radial-gradient(720px 380px at 100% 0%, rgb(0 82 47 / 0.07), transparent 48%),
-    var(--paper);
+  background: #fff;
   color: var(--ink);
-  font-family: var(--font-noto), "Noto Sans", sans-serif;
+  font-family: var(--font-radio-canada), "Noto Sans", sans-serif;
 }
 
-@keyframes pigin-pulse {
+::selection {
+  background: var(--forest);
+  color: #fff;
+}
+
+/*
+ * One focus ring for the whole app. It takes the text colour of the control's
+ * surroundings, so it is white on the green bands and green on white.
+ */
+:where(a, button, input, textarea, summary):focus-visible,
+:where(label):has(> input:focus-visible) {
+  outline: 3px solid var(--ring, var(--flag));
+  outline-offset: 2px;
+}
+
+@utility on-green {
+  --ring: #fff;
+  color: #fff;
+}
+
+@utility on-white {
+  --ring: var(--flag);
+  color: var(--ink);
+}
+
+/* Display lines carry dots below and tone marks above, so they need headroom. */
+.display {
+  font-family: var(--font-ojuju), var(--font-radio-canada), sans-serif;
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.01em;
+}
+
+/* Titles over the bands of the flag. Units follow the page or the embed frame. */
+.pane-title {
+  font-size: clamp(2.25rem, 10.5cqi, 3.25rem);
+}
+
+@container (min-width: 64rem) {
+  .pane-title {
+    font-size: clamp(2.75rem, 4.6cqi, 5.25rem);
+  }
+}
+
+/* Adire cloth: public/adire.svg as a mask, tinted by the current text colour. */
+.adire {
+  background-color: currentColor;
+  mask-image: url("/adire.svg");
+  mask-repeat: repeat;
+  mask-size: calc(var(--tile, 48px) * 6);
+}
+
+/*
+ * Three bars at the three Yorùbá tone heights. They step while a translation
+ * loads and while a voice is speaking.
+ */
+.tones {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 1em;
+}
+
+.tones > span {
+  width: 0.4em;
+  height: 0.2em;
+  border-radius: 1px;
+  background: currentColor;
+  animation: tone-step 1.2s steps(1) infinite;
+}
+
+.tones > span:nth-child(2) {
+  animation-delay: -0.8s;
+}
+
+.tones > span:nth-child(3) {
+  animation-delay: -0.4s;
+}
+
+@keyframes tone-step {
+  0% {
+    transform: translateY(0.35em);
+  }
+  33% {
+    transform: translateY(0);
+  }
+  66% {
+    transform: translateY(-0.35em);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.arrive {
+  animation: arrive 0.35s ease-out;
+}
+
+@keyframes mic-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(0 135 81 / 0.4);
+    box-shadow: 0 0 0 0 rgb(0 135 81 / 0.45);
   }
   70% {
-    box-shadow: 0 0 0 10px rgb(0 135 81 / 0);
+    box-shadow: 0 0 0 14px rgb(0 135 81 / 0);
   }
 }
 
 .listening {
-  animation: pigin-pulse 1.4s ease-out infinite;
+  animation: mic-pulse 1.4s ease-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .listening {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .listening,
+  .arrive,
+  .tones > span {
     animation: none;
+  }
+
+  .tones > span:nth-child(1) {
+    transform: translateY(0.35em);
+  }
+
+  .tones > span:nth-child(3) {
+    transform: translateY(-0.35em);
   }
 }

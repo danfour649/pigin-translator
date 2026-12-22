@@ -1,3 +1,5 @@
+import { Logo } from "@/components/brand";
+import { SpeechNotes } from "@/components/speech-notes";
 import { Translator } from "@/components/translator";
 import type { Metadata } from "next";
 
@@ -15,32 +17,31 @@ export const metadata: Metadata = {
  */
 export default function EmbedPage() {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-5 sm:px-5">
-      <header className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-display text-2xl tracking-tight text-ink">
-          Pigin <span className="text-green">Translator</span>
-        </p>
-        <p className="text-[11px] font-semibold tracking-[0.22em] text-green uppercase">
-          English → Naijá · Yorùbá
-        </p>
+    <div className="@container flex-1 [--flag-top:2.5rem]">
+      <h1 className="sr-only">
+        Pigin Translator: English into Nigerian Pidgin (Naijá) and Yorùbá
+      </h1>
+      <header className="flex items-center border-b border-line px-5 py-3 @2xl:px-8 @7xl:px-12">
+        <Logo className="text-2xl" />
       </header>
       <Translator />
-      <footer className="mt-6 border-t border-line pt-3 text-xs text-muted">
+      <SpeechNotes />
+      <footer className="border-t border-line px-5 py-5 text-sm text-soft @2xl:px-8 @7xl:px-12">
         Pigin Translator by{" "}
         <a
           href="https://crustaceansoftware.ca"
           target="_blank"
           rel="noreferrer"
-          className="font-semibold text-green underline-offset-2 hover:underline"
+          className="font-semibold text-flag underline underline-offset-4 hover:text-forest"
         >
           Crustacean Software
-        </a>{" "}
-        — computer translation anyone can use.{" "}
+        </a>
+        , computer translation anyone can use.{" "}
         <a
           href="https://pigin.ca"
           target="_blank"
           rel="noreferrer"
-          className="font-semibold text-green underline-offset-2 hover:underline"
+          className="font-semibold text-flag underline underline-offset-4 hover:text-forest"
         >
           Open the full site
         </a>

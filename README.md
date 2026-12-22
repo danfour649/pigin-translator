@@ -10,6 +10,17 @@ Translation runs on the server. Microphone audio never goes to Pigin. Listening 
 - [Vercel AI SDK](https://ai-sdk.dev) for translation
 - Web Speech API for speech-to-text and text-to-speech
 
+## Design
+
+The page is laid out as the Nigerian flag. English goes in the white band, and Naijá and Yorùbá come back in the green bands on either side. On a phone the bands stack, English first.
+
+- **Eagle** (`lib/eagle.ts`, `components/brand.tsx`): an original mark in the spirit of the Super Eagles, not the NFF crest. The wings are sound waves and the body is a dùndún, the talking drum. `app/icon.svg` and `app/apple-icon.png` use a heavier three-feather cut for small sizes.
+- **Cloth** (`public/adire.svg`): an adire-inspired repeat, used as a CSS mask through the `.adire` class so it takes any colour.
+- **Type**: Ojuju for display and Radio Canada for text. Both stack a dot below and a tone mark on one letter (ẹ́, ọ̀). Many fonts do not, so check a line of Yorùbá before changing either.
+- **Colour**: tokens are at the top of `app/globals.css`.
+
+The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in.
+
 ## Run locally
 
 Requires Node.js 20 or newer.
