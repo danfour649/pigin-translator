@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCatalog, type CatalogItem } from "./catalog.ts";
+import {
+  correctedText,
+  correctionDraft,
+  correctionFromDraft,
+  parseCatalog,
+  type CatalogItem,
+} from "./catalog.ts";
 
 const item: CatalogItem = {
   id: "item-1",
@@ -26,4 +32,24 @@ test("catalog keeps a correction with the saved translation", () => {
 test("catalog ignores storage that is not a list", () => {
   assert.deepEqual(parseCatalog("nope"), []);
   assert.deepEqual(parseCatalog(null), []);
+});
+
+test("a correction starts from the current text and keeps only the changes", () => {
+  const draft = correctionDraft(item);
+  assert.equal(draft.naija, item.naija);
+  assert.equal(draft.yoruba, "a different yoruba line");
+  assert.deepEqual(correctionFromDraft(item, draft), item.correction);
+});
+
+test("a correction that changes nothing is no correction", () => {
+  const plain = { ...item, correction: null };
+  assert.equal(correctionFromDraft(plain, correctionDraft(plain)), null);
+});
+
+test("saved text uses the correction only where there is one", () => {
+  assert.deepEqual(correctedText(item), {
+    english: item.english,
+    naija: item.naija,
+    yoruba: "a different yoruba line",
+  });
 });

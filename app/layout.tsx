@@ -1,17 +1,23 @@
 import { WebAnalytics } from "@/components/web-analytics";
-import type { Metadata } from "next";
-import { Fraunces, Noto_Sans } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Ojuju, Radio_Canada } from "next/font/google";
 import "./globals.css";
 
-const display = Fraunces({
-  subsets: ["latin", "latin-ext"],
-  variable: "--font-fraunces",
+/*
+ * Both faces were picked because they stack a dot below and a tone mark on
+ * the same letter (ẹ́, ọ̀, ṣ). Many popular sans faces do not, so check a line
+ * of Yorùbá before swapping either one. Google serves the combining tone
+ * marks, ẹ and ọ in the "vietnamese" subset. Ojuju is by a Nigerian foundry.
+ */
+const display = Ojuju({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-ojuju",
   display: "swap",
 });
 
-const sans = Noto_Sans({
-  subsets: ["latin", "latin-ext"],
-  variable: "--font-noto",
+const sans = Radio_Canada({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-radio-canada",
   display: "swap",
 });
 
@@ -38,6 +44,10 @@ export const metadata: Metadata = {
     title: "Pigin — English to Naijá and Yorùbá",
     description,
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#00784a",
 };
 
 const jsonLd = {

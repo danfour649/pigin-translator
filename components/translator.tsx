@@ -1,6 +1,14 @@
 "use client";
 
-import { addCatalogItem } from "@/lib/catalog";
+import {
+  addCatalogItem,
+  correctedText,
+  fillCatalogText,
+  getCatalogSnapshot,
+  getServerCatalogSnapshot,
+  subscribeCatalog,
+  type CatalogItem,
+} from "@/lib/catalog";
 import {
   EXAMPLE_PHRASES,
   LANGUAGE_IDS,
@@ -10,11 +18,21 @@ import {
 } from "@/lib/languages";
 import {
   DEFAULT_TRANSLATION_MODEL_ID,
-  isTranslationModelId,
   TRANSLATION_MODELS,
+  isTranslationModelId,
   translationModelById,
   type TranslationModelId,
 } from "@/lib/translation-models";
+import { Adire } from "@/components/brand";
+import { BookmarkIcon, MicIcon, ToneBars } from "@/components/icons";
+import {
+  phraseSize,
+  ResultPane,
+  SAMPLE_ENGLISH,
+  SpeedControl,
+  type SavedCloudAudio,
+  type Side,
+} from "@/components/result-pane";
 import { SavedCatalog } from "@/components/saved-catalog";
 import {
   chooseVoice,
@@ -33,7 +51,6 @@ import {
   audioSessionOf,
   browserSpeechCard,
   cloudSpeakCard,
-  PLAYBACK_SPEEDS,
   type PlaybackSpeed,
   applyPlaybackSpeed,
   playClipToEnd,
@@ -44,6 +61,7 @@ import {
   stopSpeaker,
 } from "@/lib/speak-playback";
 import {
+  CLOUD_AUDIO_LIMITED,
   CLOUD_AUDIO_MISSING,
   audioFileForSpeak,
   canShareAudioFile,
@@ -51,9 +69,10 @@ import {
   shareSpokenAudio,
 } from "@/lib/spoken-audio";
 import { getCachedSpeakClip, storeSpeakClip } from "@/lib/speak-cache";
+import { requestTranslation } from "@/lib/translate-client";
 import {
   useEffect,
-  useReducer,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -67,27 +86,10 @@ type ReadyState = {
   provider: string | null;
 };
 
-type Side = {
-  text: string;
-  provider: string | null;
-  model: string | null;
-  error: string | null;
-  voiceNote: string | null;
-  audioHint: string | null;
-  copied: boolean;
-};
-
-type SavedCloudAudio = {
-  url: string;
-  file: File;
-  shareable: boolean;
-};
-
 type HistoryEntry = {
   id: string;
   english: string;
   modelId: TranslationModelId;
-  status: "pending" | "ready";
   sides: Record<LanguageId, Side>;
 };
 
@@ -97,13 +99,19 @@ type SpeechTarget = {
   via: SpeechVia;
 };
 
-type CloudAudioMap = Record<string, Partial<Record<LanguageId, SavedCloudAudio>>>;
+/** `limited` is true when the speech route turned the request down for volume. */
+type CloudFetch = { clip: SavedCloudAudio | null; limited: boolean };
 
-const PROVIDER_LABELS: Record<string, string> = {
-  "ai-gateway": "AI Gateway",
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-};
+const NO_CLIP: CloudFetch = { clip: null, limited: false };
+
+const WORDS_LIMITED =
+  "Word by word stopped: the cloud voice has reached its limit for now. Try again later.";
+const WORDS_SILENT =
+  "Word by word stopped: your browser did not play the sound. Try again.";
+const WORDS_UNAVAILABLE =
+  "Word by word needs the cloud voice, and it did not answer. Try again.";
+
+type CloudAudioMap = Record<string, Partial<Record<LanguageId, SavedCloudAudio>>>;
 
 const EMPTY_SIDES: Record<LanguageId, Side> = {
   naija: blankSide(),
@@ -115,10 +123,11 @@ export function Translator() {
   const [modelId, setModelId] = useState<TranslationModelId>(
     DEFAULT_TRANSLATION_MODEL_ID,
   );
-  const [bookmarkNoteId, setBookmarkNoteId] = useState<string | null>(null);
+  /** Catalog item id for each translation saved in this session. */
+  const [savedAs, setSavedAs] = useState<Record<string, string>>({});
   const [interim, setInterim] = useState("");
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [openIds, setOpenIds] = useState<string[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
@@ -134,7 +143,6 @@ export function Translator() {
   const [learnLoop, setLearnLoop] = useState(false);
   const learnGen = useRef(0);
   const learnLoopRef = useRef(false);
-  learnLoopRef.current = learnLoop;
   const [speaking, setSpeaking] = useState<SpeechTarget | null>(null);
   const [preparing, setPreparing] = useState<SpeechTarget | null>(null);
   const [ready, setReady] = useState<ReadyState | null>(null);
@@ -153,6 +161,16 @@ export function Translator() {
     () => false,
   );
 
+  const catalog = useSyncExternalStore(
+    subscribeCatalog,
+    getCatalogSnapshot,
+    getServerCatalogSnapshot,
+  );
+
+  const flagRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  /** The first green band: Naijá, with Yorùbá beside or below it. */
+  const resultsRef = useRef<HTMLElement | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const copyTimers = useRef<Record<string, number>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -162,15 +180,20 @@ export function Translator() {
   const speechWatch = useRef<number | null>(null);
   const inflightFetches = useRef(new Set<string>());
   const historyRef = useRef(history);
-  const phaseRef = useRef(phase);
+  const savedAsRef = useRef(savedAs);
   const voicesRef = useRef(voices);
   const speakStatus = useRef<{
     known: boolean;
     providers: Partial<Record<LanguageId, string | null>>;
   }>({ known: false, providers: {} });
-  historyRef.current = history;
-  phaseRef.current = phase;
-  voicesRef.current = voices;
+
+  // Speech runs across awaits, so its handlers read the latest committed values.
+  useLayoutEffect(() => {
+    learnLoopRef.current = learnLoop;
+    historyRef.current = history;
+    savedAsRef.current = savedAs;
+    voicesRef.current = voices;
+  });
 
   useEffect(() => {
     const saved = cloudAudioRef;
@@ -290,75 +313,72 @@ export function Translator() {
     stopListening();
     stopSpeaking();
     setInputError(null);
-    setBookmarkNoteId(null);
     const id = crypto.randomUUID();
     const entry: HistoryEntry = {
       id,
       english: source,
       modelId,
-      status: "pending",
-      sides: { naija: blankSide(), yoruba: blankSide() },
+      sides: {
+        naija: { ...blankSide(), pending: true },
+        yoruba: { ...blankSide(), pending: true },
+      },
     };
     setHistory((current) => [entry, ...current]);
-    setOpenIds([]);
+    setActiveId(id);
+    setLearnTarget(null);
     setPhase("translating");
+    requestAnimationFrame(showResults);
 
-    const outcomes = await Promise.all(
-      LANGUAGE_IDS.map(async (language) => {
-        try {
-          const response = await fetch("/api/translate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: source, language, model: modelId }),
-          });
-          const data = (await response.json()) as {
-            translation?: string;
-            provider?: string;
-            model?: string;
-            error?: string;
-          };
-          if (!response.ok || !data.translation) {
-            throw new Error(data.error ?? "Translation failed.");
-          }
-          return {
-            language,
-            text: data.translation,
-            provider: data.provider ?? null,
-            model: data.model ?? modelId,
-            error: null,
-          };
-        } catch (translateError) {
-          return {
-            language,
-            text: "",
-            provider: null,
-            model: null,
-            error:
-              translateError instanceof Error
-                ? translateError.message
-                : "Translation failed.",
-          };
-        }
-      }),
-    );
-
-    setHistory((current) =>
-      current.map((item) => {
-        if (item.id !== id) return item;
-        const sides = { ...item.sides };
-        for (const outcome of outcomes) {
-          sides[outcome.language] = {
-            ...sides[outcome.language],
-            text: outcome.text,
-            provider: outcome.provider,
-            model: outcome.model,
-            error: outcome.error,
-          };
-        }
-        return { ...item, status: "ready" as const, sides };
-      }),
+    // Each language shows up as soon as it is ready, not when both are.
+    await Promise.all(
+      LANGUAGE_IDS.map((language) => translateSide(entry, language)),
     );
     setPhase("idle");
+  }
+
+  async function translateSide(entry: HistoryEntry, language: LanguageId) {
+    updateEntry(entry.id, language, { pending: true, error: null });
+    const outcome = await requestTranslation({
+      text: entry.english,
+      language,
+      model: entry.modelId,
+    });
+    if (!outcome.ok) {
+      updateEntry(entry.id, language, { pending: false, error: outcome.message });
+      return;
+    }
+    updateEntry(entry.id, language, {
+      pending: false,
+      text: outcome.text,
+      provider: outcome.provider,
+      model: outcome.model,
+    });
+    // It may have been saved while this language was still missing.
+    const itemId = savedAsRef.current[entry.id];
+    if (itemId) fillCatalogText(itemId, language, outcome.text);
+  }
+
+  function retrySide(entryId: string, language: LanguageId) {
+    const entry = historyRef.current.find((item) => item.id === entryId);
+    if (!entry || entry.sides[language].pending) return;
+    void translateSide(entry, language);
+  }
+
+  /**
+   * Where the bands stack, as on a phone, the translations land below the
+   * screen. Put away the keyboard and bring them up. Side by side, or when
+   * everything already fits, the page stays where it is.
+   */
+  function showResults() {
+    const flag = flagRef.current?.getBoundingClientRect();
+    const results = resultsRef.current;
+    if (!flag || !results) return;
+    const stacked = results.getBoundingClientRect().top > flag.top + 1;
+    if (!stacked || flag.bottom <= window.innerHeight) return;
+    if (document.activeElement instanceof HTMLTextAreaElement) {
+      document.activeElement.blur();
+    }
+    results.scrollIntoView({ block: "start" });
   }
 
   function toggleListening() {
@@ -413,8 +433,9 @@ export function Translator() {
     const entry = historyRef.current.find((item) => item.id === entryId);
     if (!entry || (!entry.sides.naija.text && !entry.sides.yoruba.text)) return;
     const model = translationModelById(entry.modelId);
+    const itemId = crypto.randomUUID();
     addCatalogItem({
-      id: crypto.randomUUID(),
+      id: itemId,
       english: entry.english,
       naija: entry.sides.naija.text,
       yoruba: entry.sides.yoruba.text,
@@ -423,7 +444,7 @@ export function Translator() {
       savedAt: new Date().toISOString(),
       correction: null,
     });
-    setBookmarkNoteId(entryId);
+    setSavedAs((current) => ({ ...current, [entryId]: itemId }));
   }
 
   function stopListening() {
@@ -432,12 +453,72 @@ export function Translator() {
     setPhase((current) => (current === "listening" ? "idle" : current));
   }
 
-  function toggleOpen(entryId: string) {
-    setOpenIds((current) =>
-      current.includes(entryId)
-        ? current.filter((id) => id !== entryId)
-        : [...current, entryId],
+  /** Put an earlier translation back in the three bands. */
+  function openEntry(entryId: string) {
+    const entry = historyRef.current.find((item) => item.id === entryId);
+    if (entry) showEntry(entry);
+  }
+
+  /** Put a saved translation back, corrected, so it can be heard and learned. */
+  function openSaved(item: CatalogItem) {
+    const shown = correctedText(item);
+    const open = historyRef.current.find(
+      (entry) =>
+        savedAs[entry.id] === item.id &&
+        entry.english === shown.english &&
+        entry.sides.naija.text === shown.naija &&
+        entry.sides.yoruba.text === shown.yoruba,
     );
+    if (open) {
+      showEntry(open);
+      return;
+    }
+    const savedSide = (language: LanguageId): Side => ({
+      ...blankSide(),
+      text: shown[language],
+      model: item.modelId,
+      corrected: Boolean(item.correction?.[language]),
+      error: shown[language]
+        ? null
+        : `No ${LANGUAGES[language].label} text was saved.`,
+    });
+    const entry: HistoryEntry = {
+      id: crypto.randomUUID(),
+      english: shown.english,
+      modelId: isTranslationModelId(item.modelId) ? item.modelId : modelId,
+      sides: { naija: savedSide("naija"), yoruba: savedSide("yoruba") },
+    };
+    setHistory((current) => [entry, ...current]);
+    setSavedAs((current) => ({ ...current, [entry.id]: item.id }));
+    showEntry(entry);
+  }
+
+  function showEntry(entry: HistoryEntry) {
+    const shown = historyRef.current.find((item) => item.id === activeId);
+    const draft = text.trim();
+    stopSpeaking();
+    setLearnTarget(null);
+    // Keep English the visitor typed but has not translated yet.
+    if (!draft || draft === shown?.english) setText(entry.english);
+    setActiveId(entry.id);
+    flagRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  function clearText() {
+    setText("");
+    inputRef.current?.focus({ preventScroll: true });
+  }
+
+  /** From the translations on a phone, back up to an empty English box. */
+  function startOver() {
+    clearText();
+    flagRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  function changeSpeed(speed: PlaybackSpeed) {
+    setPlaybackSpeed(speed);
+    const speaker = audioRef.current;
+    if (speaker && !speaker.paused) applyPlaybackSpeed(speaker, speed);
   }
 
   async function loadSpeakStatus() {
@@ -464,7 +545,7 @@ export function Translator() {
     spoken: string,
     spokenLanguage: LanguageId,
     generation: number,
-  ): Promise<SavedCloudAudio | null> {
+  ): Promise<CloudFetch> {
     let playbackUrl: string | null = null;
     let transferred = false;
     try {
@@ -473,7 +554,7 @@ export function Translator() {
       // call and no speak-guard spend.
       const voice = voicesRef.current[spokenLanguage] ?? null;
       const cached = await getCachedSpeakClip(spokenLanguage, voice, spoken);
-      if (speakGen.current !== generation) return null;
+      if (speakGen.current !== generation) return NO_CLIP;
       if (cached) {
         const cachedFile = audioFileForSpeak(
           "cloud",
@@ -483,12 +564,15 @@ export function Translator() {
         );
         if (cachedFile) {
           playbackUrl = URL.createObjectURL(cachedFile);
-          if (speakGen.current !== generation) return null;
+          if (speakGen.current !== generation) return NO_CLIP;
           transferred = true;
           return {
-            url: playbackUrl,
-            file: cachedFile,
-            shareable: canShareAudioFile(cachedFile),
+            clip: {
+              url: playbackUrl,
+              file: cachedFile,
+              shareable: canShareAudioFile(cachedFile),
+            },
+            limited: false,
           };
         }
       }
@@ -498,14 +582,15 @@ export function Translator() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: spoken, language: spokenLanguage }),
       });
-      if (speakGen.current !== generation) return null;
+      if (speakGen.current !== generation) return NO_CLIP;
       const contentType = response.headers.get("content-type") ?? "";
-      if (!response.ok || !contentType.startsWith("audio/")) return null;
+      if (response.status === 429) return { clip: null, limited: true };
+      if (!response.ok || !contentType.startsWith("audio/")) return NO_CLIP;
 
       const blob = await response.blob();
-      if (speakGen.current !== generation) return null;
+      if (speakGen.current !== generation) return NO_CLIP;
       const file = audioFileForSpeak("cloud", spokenLanguage, blob, contentType);
-      if (!file) return null;
+      if (!file) return NO_CLIP;
 
       // Keep the clip so the next Speak or Replay of this exact text is
       // served from the browser cache instead of the provider. Only real
@@ -513,15 +598,14 @@ export function Translator() {
       void storeSpeakClip(spokenLanguage, voice, spoken, { blob, contentType });
 
       playbackUrl = URL.createObjectURL(file);
-      if (speakGen.current !== generation) return null;
+      if (speakGen.current !== generation) return NO_CLIP;
       transferred = true;
       return {
-        url: playbackUrl,
-        file,
-        shareable: canShareAudioFile(file),
+        clip: { url: playbackUrl, file, shareable: canShareAudioFile(file) },
+        limited: false,
       };
     } catch {
-      return null;
+      return NO_CLIP;
     } finally {
       if (playbackUrl && !transferred) URL.revokeObjectURL(playbackUrl);
     }
@@ -534,10 +618,15 @@ export function Translator() {
     generation: number,
     via: SpeechVia,
     existing: SavedCloudAudio | null,
-  ): Promise<"settled" | "fallback" | "stale"> {
+  ): Promise<"settled" | "fallback" | "limited" | "stale"> {
+    let limited = false;
     const outcome = await replayClip({
       saved: existing,
-      fetchClip: () => fetchCloudClip(spoken, spokenLanguage, generation),
+      fetchClip: async () => {
+        const fetched = await fetchCloudClip(spoken, spokenLanguage, generation);
+        limited = fetched.limited;
+        return fetched.clip;
+      },
       play: (clip) => {
         const active = audioRef.current;
         if (!active || speakGen.current !== generation) return Promise.resolve(false);
@@ -552,7 +641,7 @@ export function Translator() {
 
     if (!outcome.clip) {
       stopSpeaker(audioRef.current);
-      return "fallback";
+      return limited ? "limited" : "fallback";
     }
 
     // Label the card from the provider the status check actually reported
@@ -617,9 +706,7 @@ export function Translator() {
   ) {
     const entry = historyRef.current.find((item) => item.id === entryId);
     const spoken = entry?.sides[language].text;
-    if (!entry || entry.status !== "ready" || !spoken || phaseRef.current === "translating") {
-      return;
-    }
+    if (!entry || !spoken) return;
 
     const saved =
       via === "replay" ? (cloudAudioRef.current[entryId]?.[language] ?? null) : null;
@@ -627,6 +714,9 @@ export function Translator() {
     if (!saved && via === "replay" && inflightFetches.current.has(fetchKey)) return;
 
     const generation = ++speakGen.current;
+    // This ends any word-by-word pass, so its highlight has to go too.
+    learnGen.current += 1;
+    setLearnWord(null);
     clearSpeechWatch(speechWatch);
     haltPlayback(audioRef);
     setSpeaking(null);
@@ -675,6 +765,7 @@ export function Translator() {
     if (speakGen.current !== generation) return;
 
     const useCloud = Boolean(knownProviders[language]);
+    let missingAudio = CLOUD_AUDIO_MISSING;
     if (!useCloud && !canSpeak) {
       stopSpeaker(audioRef.current);
       setPreparing((current) =>
@@ -696,8 +787,10 @@ export function Translator() {
         via,
         null,
       );
-      if (outcome !== "fallback" || speakGen.current !== generation) return;
-      updateEntry(entryId, language, { audioHint: CLOUD_AUDIO_MISSING });
+      if (outcome === "settled" || outcome === "stale") return;
+      if (speakGen.current !== generation) return;
+      if (outcome === "limited") missingAudio = CLOUD_AUDIO_LIMITED;
+      updateEntry(entryId, language, { audioHint: missingAudio });
     }
 
     if (!canSpeak) {
@@ -707,7 +800,7 @@ export function Translator() {
       );
       updateEntry(entryId, language, {
         voiceNote: BROWSER_PLAYBACK_FAILED,
-        audioHint: useCloud ? CLOUD_AUDIO_MISSING : null,
+        audioHint: useCloud ? missingAudio : null,
       });
       return;
     }
@@ -853,7 +946,7 @@ export function Translator() {
   async function learnWords(entryId: string, language: LanguageId) {
     const entry = historyRef.current.find((item) => item.id === entryId);
     const text = entry?.sides[language].text;
-    if (!entry || entry.status !== "ready" || !text) return;
+    if (!entry || !text) return;
     const words = splitWords(text);
     if (words.length === 0) return;
 
@@ -865,24 +958,48 @@ export function Translator() {
     const gapMs = Math.round(650 / playbackSpeed);
     const cancelled = () =>
       learnGen.current !== token || speakGen.current !== generation;
+    updateEntry(entryId, language, { error: null });
+    // Until the first word arrives, the button should say so.
+    setPreparing({ entryId, language, via: "speak" });
 
     try {
       do {
         for (let index = 0; index < words.length; index += 1) {
           if (cancelled()) return;
-          const clip = await fetchCloudClip(words[index], language, generation);
-          if (!clip || cancelled()) return;
+          const { clip, limited } = await fetchCloudClip(
+            words[index],
+            language,
+            generation,
+          );
+          if (cancelled()) {
+            if (clip) URL.revokeObjectURL(clip.url);
+            return;
+          }
+          if (!clip) {
+            updateEntry(entryId, language, {
+              error: limited ? WORDS_LIMITED : WORDS_UNAVAILABLE,
+            });
+            return;
+          }
+          setPreparing(null);
           setLearnWord({ entryId, language, index });
           const played = await playClipToEnd(speaker, clip.url, playbackSpeed);
           URL.revokeObjectURL(clip.url);
-          if (!played || cancelled()) return;
+          if (cancelled()) return;
+          if (!played) {
+            updateEntry(entryId, language, { error: WORDS_SILENT });
+            return;
+          }
           if (index < words.length - 1 || learnLoopRef.current) {
             await new Promise((resolve) => window.setTimeout(resolve, gapMs));
           }
         }
       } while (learnLoopRef.current && !cancelled());
     } finally {
-      if (!cancelled()) setLearnWord(null);
+      if (!cancelled()) {
+        setLearnWord(null);
+        setPreparing(null);
+      }
     }
   }
 
@@ -923,738 +1040,319 @@ export function Translator() {
   const listening = phase === "listening";
   const translating = phase === "translating";
 
+  const active = history.find((entry) => entry.id === activeId) ?? null;
+  const activeSaved =
+    active !== null &&
+    catalog.some((item) => item.id === savedAs[active.id]);
+  const canSave =
+    active !== null &&
+    !active.sides.naija.pending &&
+    !active.sides.yoruba.pending &&
+    Boolean(active.sides.naija.text || active.sides.yoruba.text);
+  const draft = text.trim();
+  // Shorter while the examples are under it, so that typing the first letter
+  // does not move the buttons.
+  const boxHeight = text ? "min-h-36" : "min-h-36 @2xl:min-h-23";
+
+  function saveActive() {
+    if (active && !activeSaved) onBookmark(active.id);
+  }
+
+  function resultPane(language: LanguageId, edge: "left" | "right", className: string) {
+    const entryId = active?.id ?? null;
+    return (
+      <ResultPane
+        ref={language === "naija" ? resultsRef : undefined}
+        language={language}
+        edge={edge}
+        className={className}
+        side={(active?.sides ?? EMPTY_SIDES)[language]}
+        clip={(entryId && cloudAudio[entryId]?.[language]) || null}
+        sourceNote={
+          active && draft !== active.english ? oneLine(active.english) : null
+        }
+        canPlay={canSpeak || Boolean(providers[language])}
+        preparing={matchesSpeech(preparing, entryId, language)}
+        speaking={matchesSpeech(speaking, entryId, language)}
+        learnOpen={
+          learnTarget !== null &&
+          learnTarget.entryId === entryId &&
+          learnTarget.language === language
+        }
+        activeWord={
+          learnWord?.entryId === entryId && learnWord?.language === language
+            ? learnWord.index
+            : null
+        }
+        loop={learnLoop}
+        speed={playbackSpeed}
+        getSpeaker={() => audioRef.current}
+        onLoadClip={loadAndPlayClip}
+        onRetry={() => entryId && retrySide(entryId, language)}
+        onLearn={() => entryId && onLearn(entryId, language)}
+        onLearnWords={() => entryId && void learnWords(entryId, language)}
+        onLoopChange={setLearnLoop}
+        onSpeedChange={changeSpeed}
+        onSpeak={() => entryId && void speakEntry(entryId, language, "speak")}
+        onReplay={() => entryId && void speakEntry(entryId, language, "replay")}
+        onStop={stopSpeaking}
+        onCopy={() => entryId && void onCopy(entryId, language)}
+        onDownload={() => entryId && onDownloadAudio(entryId, language)}
+        onShare={() => entryId && void onShareAudio(entryId, language)}
+      />
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-5">
-      <section className="rounded-3xl border border-line bg-card p-4 shadow-[0_18px_50px_rgb(12_35_26_/_0.08)] sm:p-6">
-        <label htmlFor="english" className="block text-sm font-semibold">
-          English
-        </label>
-        <div className="relative mt-2">
-          <textarea
-            id="english"
-            value={text}
-            maxLength={MAX_SOURCE_LENGTH}
-            rows={6}
-            placeholder="Type English, or use the microphone."
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                event.preventDefault();
-                void onTranslate();
-              }
-            }}
-            className="w-full resize-y rounded-2xl border border-line bg-white px-4 py-3 pr-16 text-base leading-relaxed text-ink outline-none placeholder:text-muted/70 focus-visible:border-green focus-visible:ring-2 focus-visible:ring-green/30"
-          />
-          <button
-            type="button"
-            onClick={toggleListening}
-            disabled={!canListen || translating}
-            aria-pressed={listening}
-            className={`absolute right-3 bottom-3 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40 ${
-              listening
-                ? "listening bg-green text-card"
-                : "bg-green-ink text-card hover:bg-green"
-            }`}
-          >
-            <MicIcon />
-            <span className="sr-only">
-              {listening ? "Stop microphone" : "Start microphone"}
-            </span>
-          </button>
-        </div>
-        <div className="mt-2 flex items-start justify-between gap-3 text-sm text-muted">
-          <p aria-live="polite">
-            {listening
-              ? interim || "Listening for English…"
-              : canListen
-                ? "The microphone listens for English and fills both translations."
-                : "This browser cannot use the microphone. Type instead."}
-          </p>
-          <p className="shrink-0 tabular-nums">
-            {text.length}/{MAX_SOURCE_LENGTH}
-          </p>
-        </div>
+    <div>
+      {/*
+       * The flag is the layout: English in the white band, a translation in
+       * each green band. English comes first in the document, so it is also
+       * first to tab to and first on a phone, where the bands stack.
+       */}
+      <div
+        ref={flagRef}
+        className="flag-rows grid grid-cols-1 @2xl:grid-cols-2 @5xl:grid-cols-3"
+      >
+        <section
+          aria-labelledby="english-title"
+          className="on-white bg-white px-5 pt-6 pb-8 @2xl:col-span-2 @2xl:px-8 @5xl:order-2 @5xl:col-span-1 @5xl:row-span-2 @5xl:grid @5xl:grid-cols-1 @5xl:grid-rows-subgrid @5xl:pt-(--flag-top) @7xl:px-10"
+        >
+          {/*
+           * This band keeps to the first screen even when a translation runs
+           * longer. The space below lines Translate up with Speak, which has
+           * a row of icons under it.
+           */}
+          <div className="flex flex-col @5xl:min-h-[calc(var(--band-h)-var(--flag-top))] @5xl:self-start @5xl:pb-13">
+            <h2 id="english-title" className="display pane-title">
+              <span className="@5xl:block">Say it in</span>{" "}
+              <span className="@5xl:block">English.</span>
+            </h2>
+            <p aria-live="polite" className="mt-2 text-base text-soft">
+              {listening
+                ? interim || "Listening for English…"
+                : canListen
+                  ? "Type it, or tap the microphone"
+                  : "Type it here"}
+            </p>
 
-        <div className="mt-4 flex flex-wrap gap-2" aria-label="Example phrases">
-          {EXAMPLE_PHRASES.map((phrase) => (
+            <div className="mt-6 flex flex-1 flex-col @5xl:mt-8">
+              <label htmlFor="english" className="sr-only">
+                English
+              </label>
+              <textarea
+                ref={inputRef}
+                id="english"
+                value={text}
+                maxLength={MAX_SOURCE_LENGTH}
+                rows={3}
+                placeholder={SAMPLE_ENGLISH}
+                onChange={(event) => setText(event.target.value)}
+                onKeyDown={(event) => {
+                  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                    event.preventDefault();
+                    void onTranslate();
+                  }
+                }}
+                className={`field-sizing-content max-h-[45svh] w-full flex-1 resize-none rounded-2xl border-2 border-flag bg-white px-4 py-3 font-medium placeholder:font-normal placeholder:text-soft/75 @5xl:max-h-[36svh] ${boxHeight} ${phraseSize(text.length)}`}
+              />
+              {text ? (
+                <div className="mt-1 flex h-11 items-center gap-3 text-sm text-soft">
+                  <button
+                    type="button"
+                    onClick={clearText}
+                    className="-ml-3 h-11 rounded-full px-3 font-semibold text-field hover:bg-mist"
+                  >
+                    Clear
+                  </button>
+                  <p className="pointer-coarse:hidden">
+                    Ctrl or ⌘ + Enter to translate
+                  </p>
+                  <p className="ml-auto tabular-nums">
+                    {text.length}/{MAX_SOURCE_LENGTH}
+                  </p>
+                </div>
+              ) : (
+                <div
+                  role="group"
+                  aria-label="Example phrases"
+                  className="mt-3 flex flex-wrap gap-2"
+                >
+                  {EXAMPLE_PHRASES.map((phrase) => (
+                    <button
+                      key={phrase}
+                      type="button"
+                      onClick={() => setText(phrase)}
+                      className="min-h-10 rounded-full bg-mist px-3 py-2 text-left text-sm hover:bg-mint @5xl:short:nth-[n+3]:hidden"
+                    >
+                      {phrase}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleListening}
+                disabled={!canListen || translating}
+                aria-pressed={listening}
+                aria-label={listening ? "Stop microphone" : "Start microphone"}
+                title={
+                  canListen
+                    ? "Say it in English"
+                    : "This browser cannot use the microphone"
+                }
+                className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40 ${
+                  listening
+                    ? "listening bg-flag text-white"
+                    : "bg-mist text-flag hover:bg-mint"
+                }`}
+              >
+                <MicIcon className="h-6 w-6" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void onTranslate()}
+                disabled={draft.length === 0}
+                aria-disabled={translating || undefined}
+                className="flex h-14 flex-1 items-center justify-center gap-3 rounded-full bg-flag px-6 text-lg font-semibold text-white hover:bg-forest disabled:cursor-not-allowed disabled:bg-mist disabled:text-soft aria-disabled:cursor-progress aria-disabled:hover:bg-flag"
+              >
+                {translating ? <ToneBars /> : null}
+                {translating ? "Translating…" : "Translate"}
+              </button>
+              <button
+                type="button"
+                onClick={saveActive}
+                disabled={!canSave}
+                aria-disabled={activeSaved || undefined}
+                aria-label={
+                  activeSaved ? "Translation saved" : "Save this translation"
+                }
+                title={activeSaved ? "Saved in this browser" : "Save"}
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-mist text-flag hover:bg-mint disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <BookmarkIcon className="h-6 w-6" filled={activeSaved} />
+              </button>
+            </div>
+            <p role="status" className="sr-only">
+              {activeSaved ? "Saved in this browser." : ""}
+            </p>
+          </div>
+
+          <div>
+            {inputError ? (
+              <p role="alert" className="mt-3 text-base text-alert">
+                {inputError}
+              </p>
+            ) : null}
+            {ready && !ready.ready ? (
+              <p className="mt-3 text-sm text-alert">
+                The server has no translation credential yet. On Vercel, enable AI
+                Gateway and deploy without a key. Locally, set AI_GATEWAY_API_KEY,
+                OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env.local.
+              </p>
+            ) : null}
+          </div>
+        </section>
+
+        {resultPane("naija", "left", "@5xl:order-1")}
+        {resultPane(
+          "yoruba",
+          "right",
+          "border-t border-white/40 @2xl:border-t-0 @2xl:border-l @5xl:order-3 @5xl:border-l-0",
+        )}
+        {/* On a phone the English box and its Save button are a screen away. */}
+        {active ? (
+          <div className="on-green flex gap-2 border-t border-white/40 bg-field px-5 py-5 @2xl:hidden">
             <button
-              key={phrase}
               type="button"
-              onClick={() => setText(phrase)}
-              className="rounded-full border border-line bg-white px-3 py-1.5 text-left text-sm text-ink hover:border-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
+              onClick={startOver}
+              className="h-12 flex-1 rounded-full bg-white px-5 font-semibold text-field hover:bg-mint"
             >
-              {phrase}
+              New phrase
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={saveActive}
+              disabled={!canSave}
+              aria-disabled={activeSaved || undefined}
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full border-2 border-white px-5 font-semibold hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <BookmarkIcon filled={activeSaved} />
+              {activeSaved ? "Saved" : "Save"}
+            </button>
+          </div>
+        ) : null}
+        <div className="order-last col-span-full bg-field @7xl:hidden">
+          <Adire className="h-12 text-white/40" />
         </div>
+      </div>
 
-        <div className="mt-5">
-          <label htmlFor="translation-model" className="text-sm font-semibold">
-            Translation model
-          </label>
-          <select
-            id="translation-model"
-            name="translation-model"
-            value={modelId}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (isTranslationModelId(next)) setModelId(next);
-            }}
-            className="mt-2 h-12 w-full rounded-2xl border border-line bg-white px-3 text-sm text-ink hover:border-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-          >
+      <div className="flex flex-wrap items-start justify-between gap-x-12 gap-y-6 border-b border-line px-5 py-6 @2xl:px-8 @7xl:px-12">
+        <fieldset className="min-w-0">
+          <legend className="text-sm font-semibold">Translation model</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
             {TRANSLATION_MODELS.map((model) => (
-              <option key={model.id} value={model.id}>
+              <label
+                key={model.id}
+                className="relative flex h-10 cursor-pointer items-center rounded-full bg-mist px-4 text-sm font-semibold hover:bg-mint has-checked:bg-flag has-checked:text-white"
+              >
+                <input
+                  type="radio"
+                  name="translation-model"
+                  value={model.id}
+                  checked={modelId === model.id}
+                  onChange={() => setModelId(model.id)}
+                  className="sr-only"
+                />
                 {model.label}
-              </option>
+              </label>
             ))}
-          </select>
-          <p className="mt-1.5 text-sm text-muted">
+          </div>
+          <p className="mt-2 text-sm text-soft">
             {translationModelById(modelId).note}{" "}
             <span className="font-mono text-xs">{modelId}</span>
           </p>
-        </div>
-
-        <div className="mt-5">
-          <span id="speech-speed-label" className="text-sm font-semibold">
-            Speech speed
-          </span>
-          <div
-            role="group"
-            aria-labelledby="speech-speed-label"
-            className="mt-2 flex gap-2"
-          >
-            {PLAYBACK_SPEEDS.map((speed) => (
-              <button
-                key={speed}
-                type="button"
-                aria-pressed={playbackSpeed === speed}
-                onClick={() => {
-                  setPlaybackSpeed(speed);
-                  const active = audioRef.current;
-                  if (active && !active.paused) {
-                    applyPlaybackSpeed(active, speed);
-                  }
-                }}
-                className={
-                  playbackSpeed === speed
-                    ? "h-10 flex-1 rounded-full border border-green bg-green px-3 text-sm font-semibold text-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                    : "h-10 flex-1 rounded-full border border-line bg-white px-3 text-sm text-ink hover:border-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                }
-              >
-                {speed}×
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 text-sm text-muted">
-            Slower speeds make the pronunciation easier to hear. Applies to
-            Speak and Replay.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void onTranslate()}
-          disabled={translating || text.trim().length === 0}
-          className="mt-5 flex h-12 w-full items-center justify-center rounded-2xl bg-green px-5 text-base font-semibold text-card hover:bg-green-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {translating ? "Translating…" : "Translate"}
-        </button>
-        <p className="mt-2 text-center text-sm text-muted">
-          Shortcut: Ctrl or Command + Enter
-        </p>
-        {inputError ? (
-          <p role="alert" className="mt-3 text-sm text-green-ink">
-            {inputError}
-          </p>
-        ) : null}
-        {ready && !ready.ready ? (
-          <p className="mt-3 text-sm text-green-ink">
-            The server has no translation credential yet. On Vercel, enable AI
-            Gateway and deploy without a key. Locally, set AI_GATEWAY_API_KEY,
-            OPENAI_API_KEY, or ANTHROPIC_API_KEY in .env.local.
-          </p>
-        ) : null}
-      </section>
-
-      {history.length === 0 ? (
-        <>
-          <LanguageCards
-            entryId={null}
-            status="placeholder"
-            sides={EMPTY_SIDES}
-            clips={{}}
-            speaking={speaking}
-            preparing={preparing}
-            canSpeak={canSpeak}
-            providers={providers}
-            translating={translating}
-            showReplay={false}
-            live
-            learnTarget={null}
-            learnWord={null}
-            learnLoop={false}
-            getSpeaker={() => audioRef.current}
-            onLoadClip={loadAndPlayClip}
-            onLearn={() => {}}
-            onLearnWords={() => {}}
-            onLoopChange={setLearnLoop}
-            onSpeak={() => {}}
-            onReplay={() => {}}
-            onStop={stopSpeaking}
-            onCopy={() => {}}
-            onDownload={() => {}}
-            onShare={() => {}}
-          />
-          <BookmarkControl
-            disabled
-            noted={false}
-            onBookmark={() => {}}
-          />
-        </>
-      ) : (
-        <ol className="flex flex-col gap-4" aria-label="Translations">
-          {history.map((entry, index) => {
-            const expanded = index === 0 || openIds.includes(entry.id);
-            const speechActive =
-              speaking?.entryId === entry.id || preparing?.entryId === entry.id;
-            return expanded ? (
-              <li
-                key={entry.id}
-                id={`translation-${entry.id}`}
-                className="flex flex-col gap-5"
-              >
-                <div className="flex items-start justify-between gap-3 px-1">
-                  <p className="min-w-0 text-sm leading-relaxed">
-                    <span className="font-semibold text-ink">English</span>
-                    <span className="mt-1 block text-base whitespace-pre-wrap text-ink">
-                      {entry.english}
-                    </span>
-                  </p>
-                  {index === 0 ? null : (
-                    <button
-                      type="button"
-                      onClick={() => toggleOpen(entry.id)}
-                      aria-expanded={true}
-                      className="shrink-0 rounded-full border border-line bg-card px-3 py-1.5 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                    >
-                      Show less
-                    </button>
-                  )}
-                </div>
-                <LanguageCards
-                  entryId={entry.id}
-                  status={entry.status}
-                  sides={entry.sides}
-                  clips={cloudAudio[entry.id] ?? {}}
-                  speaking={speaking}
-                  preparing={preparing}
-                  canSpeak={canSpeak}
-                  providers={providers}
-                  translating={translating}
-                  showReplay
-                  live={index === 0}
-                  learnTarget={learnTarget}
-                  learnWord={learnWord}
-                  learnLoop={learnLoop}
-                  getSpeaker={() => audioRef.current}
-                  onLoadClip={loadAndPlayClip}
-                  onLearn={(language) => onLearn(entry.id, language)}
-                  onLearnWords={(language) => void learnWords(entry.id, language)}
-                  onLoopChange={setLearnLoop}
-                  onSpeak={(language) => void speakEntry(entry.id, language, "speak")}
-                  onReplay={(language) => void speakEntry(entry.id, language, "replay")}
-                  onStop={stopSpeaking}
-                  onCopy={(language) => void onCopy(entry.id, language)}
-                  onDownload={(language) => onDownloadAudio(entry.id, language)}
-                  onShare={(language) => void onShareAudio(entry.id, language)}
-                />
-                <BookmarkControl
-                  disabled={
-                    entry.status !== "ready" ||
-                    (!entry.sides.naija.text && !entry.sides.yoruba.text)
-                  }
-                  noted={bookmarkNoteId === entry.id}
-                  onBookmark={() => onBookmark(entry.id)}
-                />
-              </li>
-            ) : (
-              <CompactHistoryRow
-                key={entry.id}
-                entry={entry}
-                speechActive={speechActive}
-                onOpen={toggleOpen}
-                onStop={stopSpeaking}
-              />
-            );
-          })}
-        </ol>
-      )}
-
-      <SavedCatalog />
-
-      <section className="px-1 text-sm leading-relaxed text-muted">
-        <h2 className="font-semibold text-ink">Browser speech</h2>
-        <p className="mt-1">
-          The microphone uses the Web Speech API in this browser. Chrome and
-          Edge can listen. Safari often cannot, Firefox support varies, and iOS
-          is the most limited. Pigin does not upload microphone audio. When
-          Spitch is configured, Yorùbá Speak plays that voice. When Azure
-          Speech is configured, Naijá Speak plays that voice. After that voice
-          plays, Replay plays that recording again without requesting another
-          one. If it has not been fetched yet, Replay fetches it once and then
-          keeps it. Download or share can attach the MP3 in WhatsApp or
-          Messages. If Speak uses this browser instead, there is no audio
-          file. This browser
-          rarely has a Yorùbá voice and has no dedicated Naijá voice. See the
-          README.
-        </p>
-      </section>
-    </div>
-  );
-}
-
-function LanguageCards({
-  entryId,
-  status,
-  sides,
-  clips,
-  speaking,
-  preparing,
-  canSpeak,
-  providers,
-  translating,
-  showReplay,
-  live,
-  learnTarget,
-  learnWord,
-  learnLoop,
-  getSpeaker,
-  onLoadClip,
-  onLearn,
-  onLearnWords,
-  onLoopChange,
-  onSpeak,
-  onReplay,
-  onStop,
-  onCopy,
-  onDownload,
-  onShare,
-}: {
-  entryId: string | null;
-  status: "placeholder" | "pending" | "ready";
-  sides: Record<LanguageId, Side>;
-  clips: Partial<Record<LanguageId, SavedCloudAudio>>;
-  speaking: SpeechTarget | null;
-  preparing: SpeechTarget | null;
-  canSpeak: boolean;
-  providers: Partial<Record<LanguageId, string | null>>;
-  translating: boolean;
-  showReplay: boolean;
-  live: boolean;
-  learnTarget: { entryId: string; language: LanguageId } | null;
-  learnWord: { entryId: string; language: LanguageId; index: number } | null;
-  learnLoop: boolean;
-  getSpeaker: () => HTMLAudioElement | null;
-  onLoadClip: (url: string) => void;
-  onLearn: (language: LanguageId) => void;
-  onLearnWords: (language: LanguageId) => void;
-  onLoopChange: (loop: boolean) => void;
-  onSpeak: (language: LanguageId) => void;
-  onReplay: (language: LanguageId) => void;
-  onStop: () => void;
-  onCopy: (language: LanguageId) => void;
-  onDownload: (language: LanguageId) => void;
-  onShare: (language: LanguageId) => void;
-}) {
-  return (
-    <div className="grid gap-5 md:grid-cols-2">
-      {LANGUAGE_IDS.map((language) => {
-        const item = LANGUAGES[language];
-        const side = sides[language];
-        const providerLabel = side.provider
-          ? (PROVIDER_LABELS[side.provider] ?? side.provider)
-          : null;
-        const modelLabel =
-          side.model && isTranslationModelId(side.model)
-            ? translationModelById(side.model).label
-            : side.model;
-        const thisSpeaking = matchesSpeech(speaking, entryId, language);
-        const thisPreparing = matchesSpeech(preparing, entryId, language);
-        const learnOpen =
-          learnTarget?.entryId === entryId && learnTarget?.language === language;
-        const activeWord =
-          learnWord?.entryId === entryId && learnWord?.language === language
-            ? learnWord.index
-            : null;
-        const canPlay = canSpeak || Boolean(providers[language]);
-        const saved = clips[language];
-        const canReplay = Boolean(saved) || canPlay;
-        const speakLabel = thisSpeaking && speaking?.via === "speak";
-        const replayLabel = thisSpeaking && speaking?.via === "replay";
-        return (
-          <section
-            key={language}
-            className="rounded-3xl border border-line bg-card p-4 sm:p-6"
-            aria-live={live ? "polite" : undefined}
-          >
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-3xl text-ink">{item.label}</h2>
-              {providerLabel ? (
-                <p className="text-right text-sm text-muted">
-                  via {providerLabel}
-                  {modelLabel ? ` · ${modelLabel}` : ""}
-                </p>
-              ) : null}
-            </div>
-            <p
-              lang={item.htmlLang}
-              className="mt-3 min-h-24 text-lg leading-relaxed whitespace-pre-wrap"
-            >
-              {side.text && activeWord !== null ? (
-                splitWords(side.text).map((word, index) => (
-                  <span
-                    key={index}
-                    className={
-                      index === activeWord
-                        ? "rounded bg-green/25 px-0.5 font-semibold"
-                        : undefined
-                    }
-                  >
-                    {word}{" "}
-                  </span>
-                ))
-              ) : side.text ? (
-                side.text
-              ) : (
-                <span className="text-muted">
-                  {status === "pending"
-                    ? "Translating…"
-                    : `The ${item.description} translation will show up here.`}
-                </span>
-              )}
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => onSpeak(language)}
-                disabled={!side.text || !canPlay || translating || thisPreparing}
-                aria-busy={thisPreparing && preparing?.via === "speak"}
-                aria-label={`Speak ${item.label}`}
-                className="rounded-full bg-green-ink px-4 py-2 text-sm font-semibold text-card hover:bg-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {speakLabel ? "Speaking…" : "Speak"}
-              </button>
-              {showReplay ? (
-                <button
-                  type="button"
-                  onClick={() => onReplay(language)}
-                  disabled={!side.text || !canReplay || translating || thisPreparing}
-                  aria-busy={thisPreparing && preparing?.via === "replay"}
-                  aria-label={`Replay ${item.label}`}
-                  className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {replayLabel ? "Replaying…" : "Replay"}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={onStop}
-                disabled={!thisSpeaking && !thisPreparing}
-                aria-label={`Stop ${item.label}`}
-                className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Stop
-              </button>
-              <button
-                type="button"
-                onClick={() => onCopy(language)}
-                disabled={!side.text}
-                aria-label={`Copy ${item.label}`}
-                className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {side.copied ? "Copied" : "Copy"}
-              </button>
-              {saved ? (
-                <button
-                  type="button"
-                  onClick={() => onDownload(language)}
-                  aria-label={`Download ${item.label} audio`}
-                  title="Download an MP3 you can attach in WhatsApp or Messages"
-                  className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                >
-                  Download
-                </button>
-              ) : null}
-              {saved?.shareable ? (
-                <button
-                  type="button"
-                  onClick={() => onShare(language)}
-                  aria-label={`Share ${item.label} audio`}
-                  title="Open the share sheet to attach this MP3"
-                  className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-                >
-                  Share
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => onLearn(language)}
-                disabled={!side.text || !canPlay || translating}
-                aria-expanded={learnOpen}
-                aria-label={`Learn ${item.label} pronunciation`}
-                title="Practise: play the recording with controls, or hear it word by word"
-                className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Learn
-              </button>
-            </div>
-            {learnOpen ? (
-              <LearnPlayer
-                url={saved?.url ?? null}
-                getSpeaker={getSpeaker}
-                onLoadClip={onLoadClip}
-                loop={learnLoop}
-                onLoopChange={onLoopChange}
-                wordsActive={activeWord !== null}
-                onWords={() => onLearnWords(language)}
-                onStop={onStop}
-              />
-            ) : null}
-            {saved ? (
-              <p className="mt-3 text-sm text-muted">
-                This MP3 can be attached in WhatsApp or Messages.
-              </p>
-            ) : null}
-            {side.voiceNote ? (
-              <p className="mt-3 text-sm text-green-ink">{side.voiceNote}</p>
-            ) : null}
-            {side.audioHint ? (
-              <p className="mt-2 text-sm text-muted">{side.audioHint}</p>
-            ) : null}
-            {side.error ? (
-              <p role="alert" className="mt-3 text-sm text-green-ink">
-                {side.error}
-              </p>
-            ) : null}
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-function formatClock(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
-/**
- * Learn mode player: the controls a learner actually asked for — play and
- * pause, a seek bar, a 5-second rewind, looping, and a word-by-word pass
- * that speaks each word separately with pauses between. It drives the
- * shared page audio element, so it agrees with Speak/Replay about what
- * is playing, and the Speech speed control applies to everything here.
- */
-function LearnPlayer({
-  url,
-  getSpeaker,
-  onLoadClip,
-  loop,
-  onLoopChange,
-  wordsActive,
-  onWords,
-  onStop,
-}: {
-  url: string | null;
-  getSpeaker: () => HTMLAudioElement | null;
-  onLoadClip: (url: string) => void;
-  loop: boolean;
-  onLoopChange: (loop: boolean) => void;
-  wordsActive: boolean;
-  onWords: () => void;
-  onStop: () => void;
-}) {
-  const [, tick] = useReducer((count: number) => count + 1, 0);
-  useEffect(() => {
-    const timer = window.setInterval(tick, 250);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const audio = getSpeaker();
-  const loaded = Boolean(audio && url && audio.src === url);
-  const duration = loaded && audio ? audio.duration || 0 : 0;
-  const current = loaded && audio ? audio.currentTime || 0 : 0;
-  const playing = loaded && audio ? !audio.paused && !audio.ended : false;
-
-  const togglePlay = () => {
-    if (!url) return;
-    const speaker = getSpeaker();
-    if (!speaker || speaker.src !== url || speaker.ended) {
-      onLoadClip(url);
-      return;
-    }
-    if (speaker.paused) void speaker.play().catch(() => {});
-    else speaker.pause();
-  };
-
-  return (
-    <div className="mt-4 rounded-2xl border border-line bg-paper p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={togglePlay}
-          disabled={!url}
-          aria-label={playing ? "Pause the recording" : "Play the recording"}
-          className="rounded-full bg-green-ink px-4 py-2 text-sm font-semibold text-card hover:bg-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {playing ? "Pause" : "Play"}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const speaker = getSpeaker();
-            if (speaker && url && speaker.src === url) {
-              speaker.currentTime = Math.max(0, speaker.currentTime - 5);
-            }
-          }}
-          disabled={!loaded}
-          aria-label="Back 5 seconds"
-          className="rounded-full border border-line px-3 py-2 text-sm font-semibold hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          ⏪ 5s
-        </button>
-        <span className="text-sm tabular-nums text-muted">
-          {formatClock(current)} / {formatClock(duration)}
-        </span>
-        <button
-          type="button"
-          aria-pressed={loop}
-          onClick={() => {
-            const next = !loop;
-            onLoopChange(next);
-            const speaker = getSpeaker();
-            if (speaker && url && speaker.src === url) speaker.loop = next;
-          }}
-          className={
-            loop
-              ? "rounded-full border border-green bg-green px-3 py-2 text-sm font-semibold text-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-              : "rounded-full border border-line px-3 py-2 text-sm font-semibold hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-          }
-        >
-          Loop
-        </button>
-        {wordsActive ? (
-          <button
-            type="button"
-            onClick={onStop}
-            className="rounded-full border border-line px-3 py-2 text-sm font-semibold hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-          >
-            Stop words
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onWords}
-            className="rounded-full border border-line px-3 py-2 text-sm font-semibold hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-          >
-            Word by word
-          </button>
-        )}
+        </fieldset>
+        <SpeedControl speed={playbackSpeed} onChange={changeSpeed} />
       </div>
-      <input
-        type="range"
-        min={0}
-        max={duration || 0}
-        step={0.1}
-        value={Math.min(current, duration || 0)}
-        disabled={!loaded}
-        aria-label="Seek through the recording"
-        onChange={(event) => {
-          const speaker = getSpeaker();
-          if (speaker && url && speaker.src === url) {
-            speaker.currentTime = Number(event.target.value);
-          }
-        }}
-        className="mt-3 w-full accent-green"
-      />
-      <p className="mt-2 text-sm text-muted">
-        {url
-          ? "Practise with the recording: pause it, rewind, loop it, or hear the sentence word by word with pauses between the words. Speech speed applies here too."
-          : "Press Speak once and the recording will load here with these controls. Word by word works right away — it fetches each word on its own."}
-      </p>
-    </div>
-  );
-}
 
-function CompactHistoryRow({
-  entry,
-  speechActive,
-  onOpen,
-  onStop,
-}: {
-  entry: HistoryEntry;
-  speechActive: boolean;
-  onOpen: (id: string) => void;
-  onStop: () => void;
-}) {
-  const detail =
-    entry.status === "pending"
-      ? "Translating…"
-      : `Naijá: ${sidePreview(entry.sides.naija)} · Yorùbá: ${sidePreview(entry.sides.yoruba)}`;
-  return (
-    <li id={`translation-${entry.id}`} className="flex items-stretch gap-2">
-      <button
-        type="button"
-        aria-expanded={false}
-        onClick={() => onOpen(entry.id)}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-line bg-card px-3 py-2 text-left hover:border-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-ink">
-            {oneLine(entry.english)}
-          </span>
-          <span className="mt-0.5 block truncate text-xs text-muted">{detail}</span>
-        </span>
-        <span className="shrink-0 text-sm font-semibold text-green-ink">Open</span>
-      </button>
-      {speechActive ? (
-        <button
-          type="button"
-          onClick={onStop}
-          className="shrink-0 rounded-2xl border border-line bg-card px-3 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
+      {history.length > 1 ? (
+        <section
+          aria-labelledby="session-title"
+          className="border-b border-line px-5 py-10 @2xl:px-8 @7xl:px-12"
         >
-          Stop
-        </button>
+          <h2 id="session-title" className="display text-3xl">
+            This session
+          </h2>
+          <ol className="mt-4 divide-y divide-line">
+            {history.map((entry) => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  onClick={() => openEntry(entry.id)}
+                  aria-current={entry.id === activeId ? "true" : undefined}
+                  className="grid w-full gap-x-8 gap-y-1 rounded-xl px-3 py-3.5 text-left hover:bg-mist aria-[current]:bg-mist @2xl:grid-cols-3"
+                >
+                  <span className="truncate font-semibold">
+                    {oneLine(entry.english)}
+                  </span>
+                  <span lang="pcm" className="truncate text-soft">
+                    {sidePreview(entry.sides.naija)}
+                  </span>
+                  <span lang="yo" className="truncate text-soft">
+                    {sidePreview(entry.sides.yoruba)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
       ) : null}
-    </li>
-  );
-}
 
-function BookmarkControl({
-  disabled,
-  noted,
-  onBookmark,
-}: {
-  disabled: boolean;
-  noted: boolean;
-  onBookmark: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <button
-        type="button"
-        onClick={onBookmark}
-        disabled={disabled}
-        className="rounded-full border border-line bg-card px-4 py-2 text-sm font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        Bookmark this translation
-      </button>
-      {noted ? (
-        <p aria-live="polite" className="text-sm text-green-ink">
-          Saved in this browser.
-        </p>
-      ) : null}
+      <SavedCatalog onOpen={openSaved} />
     </div>
   );
 }
@@ -1675,8 +1373,10 @@ function bindRecognition(
 function blankSide(): Side {
   return {
     text: "",
+    pending: false,
     provider: null,
     model: null,
+    corrected: false,
     error: null,
     voiceNote: null,
     audioHint: null,
@@ -1698,8 +1398,8 @@ function oneLine(value: string) {
 
 function sidePreview(side: Side) {
   if (side.text) return oneLine(side.text);
-  if (side.error) return oneLine(side.error);
-  return "…";
+  if (side.pending) return "Translating…";
+  return side.error ? oneLine(side.error) : "…";
 }
 
 function haltPlayback(audioRef: { current: HTMLAudioElement | null }) {
@@ -1734,8 +1434,10 @@ function joinTranscript(current: string, transcript: string) {
 
 function recognitionErrorMessage(code: string) {
   switch (code) {
-    case "not-allowed":
     case "service-not-allowed":
+      // iPhone web apps opened from the home screen get this one.
+      return "Speech recognition is not available here. If you opened Pigin from your home screen, open it in the browser instead.";
+    case "not-allowed":
       return "Microphone permission was blocked. Allow it in the browser, then try again.";
     case "audio-capture":
       return "No microphone was found.";
@@ -1746,21 +1448,4 @@ function recognitionErrorMessage(code: string) {
     default:
       return "Speech recognition stopped unexpectedly.";
   }
-}
-
-function MicIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M6 11a6 6 0 0 0 12 0" strokeLinecap="round" />
-      <path d="M12 17v4M8 21h8" strokeLinecap="round" />
-    </svg>
-  );
 }

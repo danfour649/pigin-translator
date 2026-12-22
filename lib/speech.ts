@@ -44,7 +44,7 @@ export function chooseVoice(
     return {
       voice: englishFallback(voices),
       ideal: false,
-      note: "This browser has no Yorùbá voice, so playback uses a fallback and the tones will not sound right. Optional cloud voices are described in the README.",
+      note: "This browser has no Yorùbá voice, so a fallback is used and the tones will not sound right.",
     };
   }
 

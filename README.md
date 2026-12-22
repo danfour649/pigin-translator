@@ -10,6 +10,17 @@ Translation runs on the server. Microphone audio never goes to Pigin. Listening 
 - [Vercel AI SDK](https://ai-sdk.dev) for translation
 - Web Speech API for speech-to-text and text-to-speech
 
+## Design
+
+The page is laid out as the Nigerian flag. English goes in the white band, and Naijá and Yorùbá come back in the green bands on either side. On a phone the bands stack, English first.
+
+- **Eagle** (`lib/eagle.ts`, `components/brand.tsx`): an original mark in the spirit of the Super Eagles, not the NFF crest. The wings are sound waves and the body is a dùndún, the talking drum. `app/icon.svg`, `app/apple-icon.png` and the home screen icons in `public/` use a heavier three-feather cut for small sizes.
+- **Cloth** (`public/adire.svg`): an adire-inspired repeat, used as a CSS mask through the `.adire` class so it takes any colour.
+- **Type**: Ojuju for display and Radio Canada for text. Both stack a dot below and a tone mark on one letter (ẹ́, ọ̀). Many fonts do not, so check a line of Yorùbá before changing either.
+- **Colour**: tokens are at the top of `app/globals.css`.
+
+The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in. Side by side, the bands share two grid rows (`.flag-rows` in `app/globals.css`), which keeps Translate on the first screen whatever opens under a translation.
+
 ## Run locally
 
 Requires Node.js 20 or newer.
@@ -117,7 +128,7 @@ When that cloud voice plays, the page keeps the same MP3. Download saves `pigin-
 
 `POST /api/speak` only calls Spitch or Azure for this site, and only inside a small budget. The site check uses the `Origin` header, or `Referer` when `Origin` is absent. Allowed hosts are `pigin.ca`, `www.pigin.ca`, `pigin-translator.vercel.app`, the deployment’s `VERCEL_URL`, `VERCEL_BRANCH_URL`, and `VERCEL_PROJECT_PRODUCTION_URL`, plus `localhost` / `127.0.0.1` / `::1` when `VERCEL` is unset. That header check is not a lock: a non-browser client can forge it. A request with no `Origin` or `Referer`, or from any other host, gets `403` and does not call Spitch or Azure.
 
-Allowed requests are then counted in Vercel Runtime Cache (process memory off Vercel) before either provider is called. Spitch text counts against the same character budget as Azure. The cache is per region and can evict entries, so the numbers are a cap, not a perfect ledger. One visitor, taken from `x-real-ip` or otherwise `x-forwarded-for`, may make 8 requests per 10 minutes, 60 requests per 24 hours, and 16,000 characters per 24 hours. Everyone sharing that region and deployment environment may make 160 requests and 30,000 characters per 24 hours. Past either cap the route returns `429` and does not call either provider. The page treats `403`, `429`, and a provider error like any other cloud-voice failure and speaks with the browser voice.
+Allowed requests are then counted in Vercel Runtime Cache (process memory off Vercel) before either provider is called. Spitch text counts against the same character budget as Azure. The cache is per region and can evict entries, so the numbers are a cap, not a perfect ledger. One visitor, taken from `x-real-ip` or otherwise `x-forwarded-for`, may make 30 requests per 10 minutes, 60 requests per 24 hours, and 16,000 characters per 24 hours. Everyone sharing that region and deployment environment may make 160 requests and 30,000 characters per 24 hours. Past either cap the route returns `429` and does not call either provider. After a `403`, a `429` or a provider error, Speak falls back to the browser voice, and the page says so when the limit was the reason. Word by word needs the cloud voice and makes one request per word, so it stops with a message instead.
 
 ## Scripts
 
@@ -136,9 +147,9 @@ npm run lint   # eslint
 { "text": "Good morning", "language": "naija", "model": "openai/gpt-5.4" }
 ```
 
-`language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, so both translations appear together. A gateway rejection is returned as `error` and shown on the page.
+`language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, and shows each translation as soon as it arrives. A gateway rejection is returned as `error` and shown in that language’s band, with a button to try that language again.
 
-Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh and are not included in the translation request or the model prompt.
+Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh, and saving one sends nothing. Opening one puts its text back in the bands, corrected if there is a correction. From there Speak sends it to the voice provider, and Try again sends the English to the translation model when a language was missing.
 
 ```json
 {
