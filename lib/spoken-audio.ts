@@ -1,3 +1,5 @@
+import type { Notice } from "./i18n/en.ts";
+
 /**
  * Cloud Speak returns audio/mpeg from POST /api/speak. Phones can attach that
  * MP3 from a download or the system share sheet. Browser speech never has
@@ -6,11 +8,9 @@
 
 export const SPOKEN_AUDIO_MIME = "audio/mpeg";
 
-export const CLOUD_AUDIO_MISSING =
-  "The cloud voice was not used, so there is no audio file to save.";
+export const CLOUD_AUDIO_MISSING: Notice = (t) => t.voice.noFile;
 
-export const CLOUD_AUDIO_LIMITED =
-  "The cloud voice has reached its limit for now, so there is no audio file to save. Try again later.";
+export const CLOUD_AUDIO_LIMITED: Notice = (t) => t.voice.limited;
 
 const MP3_TYPES = new Set(["audio/mpeg", "audio/mp3"]);
 

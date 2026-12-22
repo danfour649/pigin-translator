@@ -15,6 +15,8 @@ import {
   StopIcon,
   ToneBars,
 } from "@/components/icons";
+import { useStrings } from "@/components/locale";
+import type { Notice } from "@/lib/i18n";
 import { LANGUAGES, type LanguageId } from "@/lib/languages";
 import {
   PLAYBACK_SPEEDS,
@@ -43,9 +45,9 @@ export type Side = {
   model: string | null;
   /** The text is the visitor's own correction, not the model's. */
   corrected: boolean;
-  error: string | null;
-  voiceNote: string | null;
-  audioHint: string | null;
+  error: Notice | null;
+  voiceNote: Notice | null;
+  audioHint: Notice | null;
   copied: boolean;
 };
 
@@ -61,21 +63,16 @@ const PROVIDER_LABELS: Record<string, string> = {
   anthropic: "Anthropic",
 };
 
-/** Titles say "say it in …" in the language itself. Samples say "How are you?" */
+/**
+ * Titles say "say it in …" in the language itself. Samples say "How are you?"
+ * Both stay as they are whatever language the site is in.
+ */
 const PANE_COPY: Record<
   LanguageId,
-  { title: [string, string]; note: string; sample: string }
+  { title: [string, string]; sample: string }
 > = {
-  naija: {
-    title: ["Talk am", "for Naijá."],
-    note: "Nigerian Pidgin",
-    sample: "How you dey?",
-  },
-  yoruba: {
-    title: ["Sọ ọ́ ní", "Yorùbá."],
-    note: "Yoruba, tone marks included",
-    sample: "Báwo ni?",
-  },
+  naija: { title: ["Talk am", "for Naijá."], sample: "How you dey?" },
+  yoruba: { title: ["Sọ ọ́ ní", "Yorùbá."], sample: "Báwo ni?" },
 };
 
 export const SAMPLE_ENGLISH = "How are you?";
@@ -145,6 +142,7 @@ export function ResultPane({
   onDownload: () => void;
   onShare: () => void;
 }) {
+  const t = useStrings();
   const item = LANGUAGES[language];
   const copy = PANE_COPY[language];
   const titleId = `${language}-title`;
@@ -157,6 +155,8 @@ export function ResultPane({
     side.model && isTranslationModelId(side.model)
       ? translationModelById(side.model).label
       : side.model;
+  /** Both bands have the same buttons, so a screen reader hears which it is. */
+  const named = (action: string) => `${action}: ${item.label}`;
 
   return (
     <section
@@ -182,7 +182,7 @@ export function ResultPane({
           <span className="@2xl:block">{copy.title[0]}</span>{" "}
           <span className="@2xl:block">{copy.title[1]}</span>
         </h2>
-        <p className="mt-2 text-base text-mint">{copy.note}</p>
+        <p className="mt-2 text-base text-mint">{t.result.notes[language]}</p>
 
         <div
           aria-live="polite"
@@ -192,7 +192,7 @@ export function ResultPane({
             <>
               {sourceNote ? (
                 <p className="mb-2 line-clamp-2 text-sm text-mint">
-                  For “{sourceNote}”
+                  {t.result.source(sourceNote)}
                 </p>
               ) : null}
               <p
@@ -219,30 +219,29 @@ export function ResultPane({
           ) : side.pending ? (
             <p className="flex items-center gap-3 text-2xl text-mint">
               <ToneBars />
-              Translating…
+              {t.english.translating}
             </p>
           ) : side.error ? null : (
             <p className="text-3xl leading-snug text-white/65">
               <span className="sr-only">
-                The {item.description} translation will show up here. For example,
-                “{SAMPLE_ENGLISH}” is{" "}
+                {t.result.placeholder[language]}{" "}
               </span>
               <span lang={item.htmlLang}>{copy.sample}</span>
             </p>
           )}
           {side.error ? (
-            <div className="on-white mt-3 rounded-xl bg-white px-4 py-3">
+            <div className="on-paper mt-3 rounded-xl bg-paper px-4 py-3">
               <p role="alert" className="text-base text-alert">
-                {side.error}
+                {side.error(t)}
               </p>
               {side.text ? null : (
                 <button
                   type="button"
                   onClick={onRetry}
-                  aria-label={`Try ${item.label} again`}
-                  className="mt-2 h-11 rounded-full bg-mist px-5 font-semibold text-field hover:bg-mint"
+                  aria-label={named(t.result.tryAgain)}
+                  className="mt-2 h-11 rounded-full bg-mist px-5 font-semibold text-leaf hover:bg-fog"
                 >
-                  Try again
+                  {t.result.tryAgain}
                 </button>
               )}
             </div>
@@ -254,22 +253,22 @@ export function ResultPane({
             <button
               type="button"
               onClick={onStop}
-              aria-label={`Stop ${item.label}`}
+              aria-label={named(t.result.stop)}
               className="inline-flex h-12 min-w-28 items-center justify-center gap-2 rounded-full bg-white px-5 font-semibold text-field hover:bg-mint"
             >
               {preparing ? <ToneBars /> : <StopIcon />}
-              Stop
+              {t.result.stop}
             </button>
           ) : (
             <button
               type="button"
               onClick={onSpeak}
               disabled={!side.text || !canPlay}
-              aria-label={`Speak ${item.label}`}
+              aria-label={named(t.result.speak)}
               className="inline-flex h-12 min-w-28 items-center justify-center gap-2 rounded-full bg-white px-5 font-semibold text-field hover:bg-mint disabled:cursor-not-allowed disabled:bg-white/25 disabled:text-white"
             >
               <DrumIcon />
-              Speak
+              {t.result.speak}
             </button>
           )}
           <button
@@ -277,21 +276,21 @@ export function ResultPane({
             onClick={onLearn}
             disabled={!side.text || !canPlay}
             aria-expanded={learnOpen}
-            aria-label={`Learn ${item.label} pronunciation`}
-            title="Practise: play the recording with controls, or hear it word by word"
+            aria-label={named(t.result.learn)}
+            title={t.result.learnHint}
             className={`inline-flex h-12 items-center gap-2 rounded-full border-2 border-white px-5 font-semibold disabled:cursor-not-allowed disabled:border-white/40 ${
               learnOpen ? "bg-white text-field" : "hover:bg-white/15"
             }`}
           >
             <LearnIcon />
-            Learn
+            {t.result.learn}
           </button>
           {/* Their own line where the buttons are pinned to the bottom, so a new
               icon does not make Speak jump. */}
           <span className="flex items-center @2xl:-ml-3 @2xl:basis-full">
             <PaneAction
-              label={`Replay ${item.label}`}
-              title="Replay"
+              label={named(t.result.replay)}
+              title={t.result.replay}
               onClick={onReplay}
               disabled={
                 !side.text || !(clip || canPlay) || preparing
@@ -300,8 +299,8 @@ export function ResultPane({
               <ReplayIcon />
             </PaneAction>
             <PaneAction
-              label={side.copied ? `${item.label} copied` : `Copy ${item.label}`}
-              title={side.copied ? "Copied" : "Copy"}
+              label={named(side.copied ? t.result.copied : t.result.copy)}
+              title={side.copied ? t.result.copied : t.result.copy}
               onClick={onCopy}
               disabled={!side.text}
             >
@@ -309,8 +308,8 @@ export function ResultPane({
             </PaneAction>
             {clip ? (
               <PaneAction
-                label={`Download ${item.label} audio`}
-                title="Download an MP3 you can attach in WhatsApp or Messages"
+                label={named(t.result.download)}
+                title={t.result.downloadHint}
                 onClick={onDownload}
               >
                 <DownloadIcon />
@@ -318,8 +317,8 @@ export function ResultPane({
             ) : null}
             {clip?.shareable ? (
               <PaneAction
-                label={`Share ${item.label} audio`}
-                title="Open the share sheet to attach this MP3"
+                label={named(t.result.share)}
+                title={t.result.shareHint}
                 onClick={onShare}
               >
                 <ShareIcon />
@@ -351,20 +350,15 @@ export function ResultPane({
           aria-live="polite"
           className="mt-3 flex flex-col gap-1 text-sm text-mint empty:hidden"
         >
-          {side.voiceNote ? (
-            <p>
-              {speaking
-                ? side.voiceNote
-                : side.voiceNote.replace(/^Speaking with /, "Spoken with ")}
-            </p>
-          ) : null}
-          {side.audioHint ? <p>{side.audioHint}</p> : null}
-          {clip ? <p>Download the MP3 to send it in WhatsApp or Messages.</p> : null}
-          {side.text && side.corrected ? <p>Your correction</p> : null}
+          {side.voiceNote ? <p>{side.voiceNote(t, speaking)}</p> : null}
+          {side.audioHint ? <p>{side.audioHint(t)}</p> : null}
+          {clip ? <p>{t.result.fileNote}</p> : null}
+          {side.text && side.corrected ? <p>{t.result.yourCorrection}</p> : null}
           {side.text && !side.corrected && modelLabel ? (
             <p>
-              Translated by {modelLabel}
-              {providerLabel ? ` via ${providerLabel}` : ""}
+              {providerLabel
+                ? t.result.translatedByVia(modelLabel, providerLabel)
+                : t.result.translatedBy(modelLabel)}
             </p>
           ) : null}
         </div>
@@ -408,15 +402,16 @@ export function SpeedControl({
   speed: PlaybackSpeed;
   onChange: (speed: PlaybackSpeed) => void;
 }) {
+  const t = useStrings();
   const name = useId();
   return (
     <fieldset className="min-w-0">
-      <legend className="text-sm font-semibold">Speech speed</legend>
+      <legend className="text-sm font-semibold">{t.speed}</legend>
       <div className="mt-2 inline-flex rounded-full bg-mist p-1">
         {PLAYBACK_SPEEDS.map((option) => (
           <label
             key={option}
-            className="relative flex h-10 min-w-14 cursor-pointer items-center justify-center rounded-full px-3 text-sm font-semibold tabular-nums hover:text-field has-checked:bg-flag has-checked:text-white"
+            className="relative flex h-10 min-w-14 cursor-pointer items-center justify-center rounded-full px-3 text-sm font-semibold tabular-nums hover:text-leaf has-checked:bg-flag has-checked:text-white"
           >
             <input
               type="radio"
@@ -472,6 +467,7 @@ function LearnPlayer({
   onWords: () => void;
   onStop: () => void;
 }) {
+  const { learn } = useStrings();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [, tick] = useReducer((count: number) => count + 1, 0);
   // It opens under the buttons, which is often below the screen.
@@ -503,15 +499,15 @@ function LearnPlayer({
   return (
     <div
       ref={rootRef}
-      className="on-white mt-4 scroll-my-6 rounded-2xl bg-white p-4"
+      className="on-paper mt-4 scroll-my-6 rounded-2xl bg-paper p-4"
     >
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={togglePlay}
           disabled={!url}
-          aria-label={playing ? "Pause the recording" : "Play the recording"}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-flag text-white hover:bg-forest disabled:cursor-not-allowed disabled:opacity-40"
+          aria-label={playing ? learn.pause : learn.play}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-flag text-white hover:bg-press disabled:cursor-not-allowed disabled:opacity-40"
         >
           {playing ? <PauseIcon /> : <PlayIcon />}
         </button>
@@ -523,14 +519,14 @@ function LearnPlayer({
             step={0.1}
             value={Math.min(current, duration || 0)}
             disabled={!loaded}
-            aria-label="Seek through the recording"
+            aria-label={learn.seek}
             onChange={(event) => {
               const speaker = getSpeaker();
               if (speaker && url && speaker.src === url) {
                 speaker.currentTime = Number(event.target.value);
               }
             }}
-            className="block w-full accent-flag"
+            className="block w-full accent-leaf"
           />
           <p className="mt-1 text-sm text-soft tabular-nums">
             {formatClock(current)} / {formatClock(duration)}
@@ -542,9 +538,9 @@ function LearnPlayer({
         <button
           type="button"
           onClick={wordsActive ? onStop : onWords}
-          className="h-10 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-mint"
+          className="h-10 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-fog"
         >
-          {wordsActive ? "Stop words" : "Word by word"}
+          {wordsActive ? learn.stopWords : learn.words}
         </button>
         <button
           type="button"
@@ -555,8 +551,8 @@ function LearnPlayer({
             }
           }}
           disabled={!loaded}
-          aria-label="Back 5 seconds"
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-mint disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label={learn.back}
+          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-fog disabled:cursor-not-allowed disabled:opacity-50"
         >
           <ReplayIcon className="h-4 w-4" />
           5s
@@ -571,11 +567,11 @@ function LearnPlayer({
             if (speaker && url && speaker.src === url) speaker.loop = next;
           }}
           className={`inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold ${
-            loop ? "bg-flag text-white" : "bg-mist hover:bg-mint"
+            loop ? "bg-flag text-white" : "bg-mist hover:bg-fog"
           }`}
         >
           <LoopIcon className="h-4 w-4" />
-          Loop
+          {learn.loop}
         </button>
       </div>
 
@@ -585,9 +581,7 @@ function LearnPlayer({
 
       {url ? null : (
         <p className="mt-3 text-sm text-soft">
-          {loading
-            ? "Loading the recording…"
-            : "No recording is loaded. Press Speak to try again."}
+          {loading ? learn.loading : learn.empty}
         </p>
       )}
     </div>

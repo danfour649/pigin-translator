@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { en } from "./i18n/en.ts";
 import {
   CLOUD_AUDIO_MISSING,
   audioFileForSpeak,
@@ -47,8 +48,8 @@ test("filenames are mp3 and the missing-cloud note does not invent a file", () =
   assert.equal(isMp3ContentType("audio/mpeg"), true);
   assert.equal(isMp3ContentType("audio/mp3"), true);
   assert.equal(isMp3ContentType("audio/ogg"), false);
-  assert.match(CLOUD_AUDIO_MISSING, /cloud voice was not used/i);
-  assert.doesNotMatch(CLOUD_AUDIO_MISSING, /https?:\/\//);
+  assert.match(CLOUD_AUDIO_MISSING(en), /cloud voice was not used/i);
+  assert.doesNotMatch(CLOUD_AUDIO_MISSING(en), /https?:\/\//);
 });
 
 test("share is unavailable when the browser cannot share files", () => {

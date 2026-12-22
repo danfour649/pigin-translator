@@ -3,33 +3,64 @@
 /* A laptop window, once the browser has taken its share of the height. */
 @custom-variant short (@media (max-height: 60rem));
 
+/* The theme is an attribute on <html>. See lib/theme.ts. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /*
  * Pigin is green and white, laid out as the Nigerian flag. --flag is the
  * flag green, for marks and buttons. --field is the same green a step
  * darker, so small white text on the big bands clears WCAG AA.
+ *
+ * Paper is the white of the flag and of the page, and it is what dark mode
+ * changes. Words and icons on it are --ink, --soft or --leaf (green). Use
+ * plain white only on green, where it stays white. lib/theme.test.ts checks
+ * the contrast of both themes.
  */
 :root {
-  --flag: #008751;
-  --field: #00784a;
-  --forest: #003a24;
+  color-scheme: light;
+  --paper: #ffffff;
   --ink: #06281a;
   --soft: #456557;
-  --mist: #edf6f1;
-  --line: #cbe0d5;
-  --mint: #d8f2e4;
+  --leaf: #00784a;
   --alert: #9f2a1f;
+  --mist: #edf6f1;
+  --fog: #d8f2e4;
+  --line: #cbe0d5;
+  --flag: #008751;
+  --press: #003a24;
+  --field: #00784a;
+  --forest: #003a24;
+  --mint: #d8f2e4;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #06150e;
+  --ink: #f1faf5;
+  --soft: #a9c9b9;
+  --leaf: #3fcb8c;
+  --alert: #ffb4a8;
+  --mist: #10301f;
+  --fog: #1a4430;
+  --line: #1f4a35;
+  --press: #00784a;
+  --field: #005c39;
 }
 
 @theme inline {
-  --color-flag: var(--flag);
-  --color-field: var(--field);
-  --color-forest: var(--forest);
+  --color-paper: var(--paper);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
-  --color-mist: var(--mist);
-  --color-line: var(--line);
-  --color-mint: var(--mint);
+  --color-leaf: var(--leaf);
   --color-alert: var(--alert);
+  --color-mist: var(--mist);
+  --color-fog: var(--fog);
+  --color-line: var(--line);
+  --color-flag: var(--flag);
+  --color-press: var(--press);
+  --color-field: var(--field);
+  --color-forest: var(--forest);
+  --color-mint: var(--mint);
   --font-sans: var(--font-radio-canada);
   --font-display: var(--font-ojuju);
 }
@@ -39,7 +70,7 @@ html {
 }
 
 body {
-  background: #fff;
+  background: var(--paper);
   color: var(--ink);
   font-family: var(--font-radio-canada), "Noto Sans", sans-serif;
 }
@@ -49,13 +80,19 @@ body {
   color: #fff;
 }
 
+/* On green or on dark paper, the other way round. */
+:where(.on-green, [data-theme="dark"]) ::selection {
+  background: var(--mint);
+  color: var(--forest);
+}
+
 /*
  * One focus ring for the whole app. It takes the text colour of the control's
- * surroundings, so it is white on the green bands and green on white.
+ * surroundings, so it is white on the green bands and green on paper.
  */
-:where(a, button, input, textarea, summary):focus-visible,
+:where(a, button, input, select, textarea, summary):focus-visible,
 :where(label):has(> input:focus-visible) {
-  outline: 3px solid var(--ring, var(--flag));
+  outline: 3px solid var(--ring, var(--leaf));
   outline-offset: 2px;
 }
 
@@ -64,8 +101,8 @@ body {
   color: #fff;
 }
 
-@utility on-white {
-  --ring: var(--flag);
+@utility on-paper {
+  --ring: var(--leaf);
   color: var(--ink);
 }
 
@@ -77,9 +114,12 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* Titles over the bands of the flag. Units follow the page or the embed frame. */
+/*
+ * Titles over the bands of the flag. Units follow the page or the embed frame.
+ * On a phone, "Talk am for English." is the longest and just fits on one line.
+ */
 .pane-title {
-  font-size: clamp(2.25rem, 10.5cqi, 3.25rem);
+  font-size: clamp(2.125rem, 9.8cqi, 3.25rem);
 }
 
 @container (min-width: 64rem) {
@@ -174,10 +214,10 @@ body {
 @keyframes mic-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(0 135 81 / 0.45);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--leaf) 45%, transparent);
   }
   70% {
-    box-shadow: 0 0 0 14px rgb(0 135 81 / 0);
+    box-shadow: 0 0 0 14px transparent;
   }
 }
 

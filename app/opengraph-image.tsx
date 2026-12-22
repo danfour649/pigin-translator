@@ -1,16 +1,13 @@
 import { EAGLE, EAGLE_WING } from "@/lib/eagle";
+import { SHARE_CARD } from "@/lib/share-card";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import type { ReactNode } from "react";
 
-export const alt =
-  "Pigin: say it in English, talk am for Naijá, sọ ọ́ ní Yorùbá";
-export const size = {
-  width: 1200,
-  height: 630,
-};
-export const contentType = "image/png";
+export const alt = SHARE_CARD.alt;
+export const size = { width: SHARE_CARD.width, height: SHARE_CARD.height };
+export const contentType = SHARE_CARD.type;
 
 const FLAG = "#008751";
 const FIELD = "#00784a";

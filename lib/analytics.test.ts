@@ -49,6 +49,18 @@ test("a normal home page view is kept", () => {
   assert.deepEqual(sent, { o: `${ORIGIN}/`, dp: "/" });
 });
 
+test("the home page is kept in every language, and only there", () => {
+  for (const path of ["/pcm", "/yo"]) {
+    assert.deepEqual(sentPageView(`${ORIGIN}${path}`), {
+      o: `${ORIGIN}${path}`,
+      dp: path,
+    });
+  }
+  for (const path of ["/embed", "/yo/embed", "/pcm/", "/fr"]) {
+    assert.equal(sentPageView(`${ORIGIN}${path}`), null, path);
+  }
+});
+
 test("a query value is stripped and the route stays the home page", () => {
   const href = `${ORIGIN}/?text=${encodeURIComponent(PRIVATE)}`;
   const route = computeRoute("/", { text: PRIVATE });
@@ -114,7 +126,7 @@ test("urls that are not http(s) are dropped", () => {
 });
 
 test("the app records page views only and does not put text in urls", () => {
-  const layout = readFileSync("app/layout.tsx", "utf8");
+  const layout = readFileSync("app/[lang]/layout.tsx", "utf8");
   const widget = readFileSync("components/web-analytics.tsx", "utf8");
   const translator = readFileSync("components/translator.tsx", "utf8");
 

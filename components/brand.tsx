@@ -17,7 +17,7 @@ export function EagleMark({ className }: { className?: string }) {
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-[0.22em] ${className}`}>
-      <EagleMark className="h-[1.9em] w-auto text-flag" />
+      <EagleMark className="h-[1.9em] w-auto text-flag dark:text-leaf" />
       <span className="display leading-none text-ink">Pigin</span>
     </span>
   );

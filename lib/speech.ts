@@ -1,4 +1,6 @@
+import type { Notice } from "@/lib/i18n";
 import type { LanguageId } from "@/lib/languages";
+import { voiceCredit } from "@/lib/speak-playback";
 
 export function recognitionSupported(): boolean {
   return getRecognitionConstructor() !== undefined;
@@ -22,7 +24,7 @@ export function createRecognition(): SpeechRecognition | null {
 export type VoiceChoice = {
   voice: SpeechSynthesisVoice | null;
   ideal: boolean;
-  note: string;
+  note: Notice;
 };
 
 export function chooseVoice(
@@ -37,14 +39,14 @@ export function chooseVoice(
       return {
         voice: yoruba,
         ideal: true,
-        note: `Speaking with ${yoruba.name}.`,
+        note: voiceCredit(yoruba.name),
       };
     }
 
     return {
       voice: englishFallback(voices),
       ideal: false,
-      note: "This browser has no Yorùbá voice, so a fallback is used and the tones will not sound right.",
+      note: (t) => t.voice.noYoruba,
     };
   }
 
@@ -57,14 +59,14 @@ export function chooseVoice(
     return {
       voice: nigerian,
       ideal: true,
-      note: `Speaking with ${nigerian.name}.`,
+      note: voiceCredit(nigerian.name),
     };
   }
 
   return {
     voice: englishFallback(voices),
     ideal: false,
-    note: "No Nigerian English voice was found. Naijá will play with a general English voice.",
+    note: (t) => t.voice.noNigerian,
   };
 }
 

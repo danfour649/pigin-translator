@@ -1,13 +1,14 @@
 /**
  * Letters and tone marks most keyboards cannot type. A mark changes the
- * letter before the caret, so it is shown on a dotted circle.
+ * letter before the caret, so it is shown on a dotted circle. What each one
+ * is called is in lib/i18n, by id.
  */
 export const YORUBA_LETTERS = [
-  { insert: "ẹ", show: "ẹ", name: "e with a dot below" },
-  { insert: "ọ", show: "ọ", name: "o with a dot below" },
-  { insert: "ṣ", show: "ṣ", name: "s with a dot below" },
-  { insert: "\u0300", show: "◌̀", name: "Low tone on the letter before" },
-  { insert: "\u0301", show: "◌́", name: "High tone on the letter before" },
+  { id: "e", insert: "ẹ", show: "ẹ" },
+  { id: "o", insert: "ọ", show: "ọ" },
+  { id: "s", insert: "ṣ", show: "ṣ" },
+  { id: "low", insert: "\u0300", show: "◌̀" },
+  { id: "high", insert: "\u0301", show: "◌́" },
 ] as const;
 
 /** Low, high and mid. A dot below is part of the letter, not a tone. */

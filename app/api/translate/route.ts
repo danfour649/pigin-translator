@@ -1,3 +1,4 @@
+import { en } from "@/lib/i18n/en";
 import {
   EXAMPLE_PHRASES,
   isLanguageId,
@@ -9,15 +10,13 @@ import {
   choiceForTranslationModel,
   describeModelFailure,
   gatewayConfigured,
+  modelFailure,
   type ProviderName,
 } from "@/lib/provider";
 import { clientAddress } from "@/lib/rate-limit";
 import { translationFailureLog } from "@/lib/safe-error";
-import {
-  mayTranslate,
-  TRANSLATE_LIMITED,
-  translateCounterStore,
-} from "@/lib/translate-guard";
+import type { TranslationFailure } from "@/lib/translate-client";
+import { mayTranslate, translateCounterStore } from "@/lib/translate-guard";
 import {
   DEFAULT_TRANSLATION_MODEL_ID,
   isTranslationModelId,
@@ -61,7 +60,10 @@ export async function GET() {
       id: language.id,
       label: language.label,
     })),
-    models: TRANSLATION_MODELS,
+    models: TRANSLATION_MODELS.map((item) => ({
+      ...item,
+      note: en.models.notes[item.id],
+    })),
     examples: EXAMPLE_PHRASES,
   });
 }
@@ -93,7 +95,9 @@ export async function POST(request: Request) {
     now: Date.now(),
     store: translateCounterStore(),
   });
-  if (!allowed) return errorResponse(429, TRANSLATE_LIMITED);
+  if (!allowed) {
+    return errorResponse(429, en.failures.limited, { reason: "limited" });
+  }
 
   try {
     const result = await generateText({
@@ -106,7 +110,10 @@ export async function POST(request: Request) {
     const translation = cleanTranslation(result.text);
 
     if (!translation) {
-      return errorResponse(502, `${model.label} returned an empty translation.`);
+      return errorResponse(502, `${model.label} returned an empty translation.`, {
+        reason: "empty",
+        model: model.label,
+      });
     }
 
     const payload: TranslateResponse = {
@@ -121,7 +128,10 @@ export async function POST(request: Request) {
     console.error(
       translationFailureLog(choice.provider, choice.modelId, error),
     );
-    return errorResponse(502, describeModelFailure(model.label, error));
+    return errorResponse(502, describeModelFailure(model.label, error), {
+      ...modelFailure(error),
+      model: model.label,
+    });
   }
 }
 
@@ -195,6 +205,10 @@ function cleanTranslation(raw: string): string {
   return text;
 }
 
-function errorResponse(status: number, message: string) {
-  return Response.json({ error: message }, { status });
+function errorResponse(
+  status: number,
+  error: string,
+  parts?: Omit<TranslationFailure, "error">,
+) {
+  return Response.json({ error, ...parts }, { status });
 }

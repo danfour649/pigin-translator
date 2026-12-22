@@ -1,3 +1,5 @@
+import type { Notice } from "./i18n/en.ts";
+
 /**
  * Cloud Speak plays an MP3 in a page audio element. The card may say a cloud
  * voice is speaking only after that element has actually started. A detached
@@ -8,13 +10,17 @@
 export const PLAYBACK_SESSION = "playback";
 export const IDLE_SESSION = "auto";
 
-export const SPEAK_WAITING = "Getting the voice…";
+export const SPEAK_WAITING: Notice = (t) => t.voice.waiting;
 
-export const PLAYBACK_DID_NOT_START =
-  "The voice did not start playing, so nothing was spoken. You can still download the recording.";
+export const PLAYBACK_DID_NOT_START: Notice = (t) => t.voice.didNotStart;
 
-export const BROWSER_PLAYBACK_FAILED =
-  "This browser could not play the translation.";
+export const BROWSER_PLAYBACK_FAILED: Notice = (t) => t.voice.browserFailed;
+
+/** "Speaking with …" while the voice plays, "Spoken with …" after it. */
+export function voiceCredit(voice: string): Notice {
+  return (t, speaking) =>
+    speaking ? t.voice.speaking(voice) : t.voice.spoken(voice);
+}
 
 /** How long to wait for browser speech to fire start before admitting it did not. */
 export const BROWSER_SPEECH_START_MS = 3000;
@@ -55,17 +61,17 @@ export type PlaybackSnapshot = {
 
 export type CloudSpeakCard = {
   speaking: boolean;
-  voiceNote: string | null;
-  audioHint: string | null;
-  error: string | null;
+  voiceNote: Notice | null;
+  audioHint: Notice | null;
+  error: Notice | null;
   offerFile: boolean;
   useBrowserVoice: boolean;
 };
 
 export type BrowserSpeechCard = {
   speaking: boolean;
-  voiceNote: string | null;
-  error: string | null;
+  voiceNote: Notice | null;
+  error: Notice | null;
 };
 
 export function audioSessionOf(
@@ -131,7 +137,7 @@ export function cloudSpeakCard(input: {
   if (input.receivedAudio && input.playbackStarted) {
     return {
       speaking: true,
-      voiceNote: `Speaking with ${input.providerLabel} ${input.voiceName}.`,
+      voiceNote: voiceCredit(`${input.providerLabel} ${input.voiceName}`),
       audioHint: null,
       error: null,
       offerFile: true,
@@ -153,9 +159,7 @@ export function cloudSpeakCard(input: {
   return {
     speaking: false,
     voiceNote: null,
-    // Same sentence as CLOUD_AUDIO_MISSING in spoken-audio.ts.
-    audioHint:
-      "The cloud voice was not used, so there is no audio file to save.",
+    audioHint: (t) => t.voice.noFile,
     error: null,
     offerFile: false,
     useBrowserVoice: true,
@@ -204,7 +208,7 @@ export async function replayClip<T extends { url: string }>(input: {
 /** Browser speech is claimed only from its start event, never from the click. */
 export function browserSpeechCard(
   event: "start" | "end" | "error" | "timeout",
-  note: string,
+  note: Notice,
 ): BrowserSpeechCard {
   if (event === "start") {
     return { speaking: true, voiceNote: note, error: null };

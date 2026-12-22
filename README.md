@@ -1,6 +1,6 @@
 # Pigin
 
-Pigin translates English into Nigerian Pidgin (Naijá) and Yorùbá at the same time. Type or dictate the English once, then play either result. There is no language switch.
+Pigin translates English into Nigerian Pidgin (Naijá) and Yorùbá at the same time. Type or dictate the English once, then play either result. The site itself can be read in English, Naijá or Yorùbá.
 
 Translation runs on the server. Microphone audio never goes to Pigin. Listening and speaking use the browser Web Speech API.
 
@@ -17,9 +17,21 @@ The page is laid out as the Nigerian flag. English goes in the white band, and N
 - **Eagle** (`lib/eagle.ts`, `components/brand.tsx`): an original drawing that takes its stance from the Super Eagles crest, with arched wings and the head turned to the right. It stands on a dùndún, the talking drum, where the crest has a football. It is not the crest, which belongs to the Nigeria Football Federation. `app/icon.svg`, `app/apple-icon.png` and the home screen icons in `public/` use the head and shoulders alone, which hold up at small sizes.
 - **Cloth** (`public/adire.svg`): an adire-inspired repeat, used as a CSS mask through the `.adire` class so it takes any colour.
 - **Type**: Ojuju for display and Radio Canada for text. Both stack a dot below and a tone mark on one letter (ẹ́, ọ̀). Many fonts do not, so check a line of Yorùbá before changing either.
-- **Colour**: tokens are at the top of `app/globals.css`.
+- **Colour**: tokens for both themes are at the top of `app/globals.css`. `lib/theme.test.ts` checks that words stay readable on every surface.
+- **Dark mode** (`lib/theme.ts`): the green bands stay, a step deeper, and the white of the page turns to a green close to black, with white words. It follows the visitor's device until they press the switch in the header. The choice is kept in their browser.
 
 The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in. A site that embeds it needs `allow="microphone"` on the frame for visitors to speak their English. Side by side, the bands share two grid rows (`.flag-rows` in `app/globals.css`), which keeps Translate on the first screen whatever opens under a translation.
+
+## Site language
+
+The menu in the header sets the language the site is read in. It does not change what is translated.
+
+- **Text** is in `lib/i18n`: `en.ts`, `pcm.ts` (Naijá) and `yo.ts` (Yorùbá), in the same order. A line missing from one of them fails the build. `lib/i18n.test.ts` catches the rest, such as help text that calls a button by its old name.
+- **Review**: a machine wrote the Naijá and Yorùbá, and only some of the Yorùbá terms were checked against published text. Have a fluent speaker read both files.
+- **Addresses**: each page is built once per language, at `/`, `/pcm` and `/yo`, and the same for `/embed`. A choice is kept in a `pigin-lang` cookie, and `/` opens in that language from then on (`next.config.ts`). An address with no page says so in all three (`app/global-not-found.tsx`).
+- **Switching** changes the text in place, so what the visitor has typed, translated and recorded stays. A message kept in state is a function of the text (`Notice` in `lib/i18n/en.ts`), so it changes too.
+
+What the AI Gateway itself says about a failure, and the note about a missing credential, stay in English.
 
 ## Run locally
 
@@ -74,7 +86,7 @@ Preferred production setup: enable AI Gateway for the project and **do not** put
 
 If the project does not use AI Gateway, set one of `AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` in the project’s environment variables. Leave them out of git.
 
-Vercel Web Analytics is on. It records page views only (visitors, countries, and referrers). Translation text, speech, bookmarks, and corrections are not sent.
+Vercel Web Analytics is on. It records page views of the home page only (visitors, countries, and referrers), and a change of site language counts as one. Translation text, speech, bookmarks, and corrections are not sent.
 
 ## Browser speech
 
@@ -147,11 +159,11 @@ npm run lint   # eslint
 { "text": "Good morning", "language": "naija", "model": "openai/gpt-5.4" }
 ```
 
-`language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, and shows each translation as soon as it arrives. A gateway rejection is returned as `error` and shown in that language’s band, with a button to try that language again.
+`language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, and shows each translation as soon as it arrives. A gateway rejection is returned as `error` and shown in that language’s band, with a button to try that language again. When the model is what failed, `reason` (`rejected`, `failed` or `empty`), `model` and `detail` say the same in parts, so the page can word it in the language of the site.
 
-One visitor may make 120 of these requests and send 60,000 characters per 24 hours, which on the page is 60 translations. Past either cap the route returns `429` without calling the model, and its `error` is shown in the same place. Requests are counted the way the ones for speech are, on a separate list, so people who share an internet address share the limit. There is one difference: when a request’s own entry never shows up, it is allowed, so that a broken cache does not stop the translator.
+One visitor may make 120 of these requests and send 60,000 characters per 24 hours, which on the page is 60 translations. Past either cap the route returns `429` with the `reason` `limited`, without calling the model, and the page says so in the same place. Requests are counted the way the ones for speech are, on a separate list, so people who share an internet address share the limit. There is one difference: when a request’s own entry never shows up, it is allowed, so that a broken cache does not stop the translator.
 
-Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh, and saving one sends nothing. Opening one puts its text back in the bands, corrected if there is a correction. From there Speak sends it to the voice provider, and Try again sends the English to the translation model when a language was missing.
+Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh, and saving one sends nothing. Where the browser blocks storage, the rest of the page still works, Save is switched off, and the list says why. Opening one puts its text back in the bands, corrected if there is a correction. From there Speak sends it to the voice provider, and Try again sends the English to the translation model when a language was missing.
 
 ```json
 {

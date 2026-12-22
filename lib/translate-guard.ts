@@ -19,10 +19,6 @@ export const TRANSLATE_LIMITS = {
   dailyCharacters: 60_000,
 } as const;
 
-/** Visitors are told apart by address, which a household or an office shares. */
-export const TRANSLATE_LIMITED =
-  "This internet connection has reached today’s limit for translations. Try again tomorrow.";
-
 export function translateCounterStore(): CounterStore {
   return runtimeCacheStore(NAMESPACE);
 }
