@@ -19,7 +19,7 @@ The page is laid out as the Nigerian flag. English goes in the white band, and N
 - **Type**: Ojuju for display and Radio Canada for text. Both stack a dot below and a tone mark on one letter (ẹ́, ọ̀). Many fonts do not, so check a line of Yorùbá before changing either.
 - **Colour**: tokens are at the top of `app/globals.css`.
 
-The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in. Side by side, the bands share two grid rows (`.flag-rows` in `app/globals.css`), which keeps Translate on the first screen whatever opens under a translation.
+The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in. A site that embeds it needs `allow="microphone"` on the frame for visitors to speak their English. Side by side, the bands share two grid rows (`.flag-rows` in `app/globals.css`), which keeps Translate on the first screen whatever opens under a translation.
 
 ## Run locally
 
