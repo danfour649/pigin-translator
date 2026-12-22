@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getCache } from "@vercel/functions";
 
 /**
@@ -7,12 +7,21 @@ import { getCache } from "@vercel/functions";
  * this site, never reach Azure. The counters below still apply when the
  * headers are spoofed.
  *
- * Counters live in Vercel Runtime Cache under the namespace pigin-speak.
- * That cache is per region, shared by every Hobby project on the team, and
- * evictable, so this is a cap rather than a global ledger. Off Vercel the
- * same API falls back to process memory. Updates are read-modify-write, so
- * parallel requests can overshoot by a few. A write that does not read back
- * is denied, because a dropped cache write must not fail open onto Azure.
+ * Each counter is a list with one entry per request, kept in Vercel Runtime
+ * Cache under the namespace pigin-speak. That cache is per region, shared by
+ * every Hobby project on the team, and evictable, so this is a cap rather than
+ * a global ledger. Off Vercel the same API falls back to process memory.
+ *
+ * The cache cannot add to a number, and it answers each read from one of
+ * several copies that can be two seconds old. In quick use about 40% of reads
+ * were out of date, and a burst of requests ran on up to 50 servers at once
+ * (measured 2026-12-22). A single number went wrong both ways: it refused
+ * visitors who were under the limit, and it lost count of others. With a list,
+ * servers can merge what each of them knows, and a request can check that its
+ * own entry was kept.
+ *
+ * A request whose entry never shows up is denied, because a dropped cache
+ * write must not fail open onto Azure.
  *
  * On Vercel, x-real-ip and x-forwarded-for are replaced with the connecting
  * client. Off Vercel those headers are caller-controlled.
@@ -34,6 +43,17 @@ export const SPEAK_LIMITS = {
   dailyWindowMs: 24 * 60 * 60 * 1000,
 } as const;
 
+/** Reads of a list at a time. Each one may reach a different copy. */
+const COPIES = 3;
+/**
+ * Pauses between writing an entry and checking that it was kept. The first is
+ * longer than another server takes to read a list and write over it, and is
+ * nearly always enough.
+ */
+const SETTLE_MS = [15, 25, 40, 60, 100, 150, 250, 400] as const;
+/** Lists that one server keeps in memory. */
+const REMEMBERED_KEYS = 1_000;
+
 const DAY_TTL_SECONDS = SPEAK_LIMITS.dailyWindowMs / 1000;
 const GLOBAL_KEY = "global";
 
@@ -46,11 +66,7 @@ export type SpeakAccess =
   | { ok: true }
   | { ok: false; status: 403 | 429; message: string };
 
-type Bucket = { start: number; count: number; chars: number };
-
-type VisitorUsage = { burst: Bucket; day: Bucket };
-
-type GlobalUsage = { day: Bucket };
+type Entry = { id: string; at: number; chars: number };
 
 type SpeakEnv = Record<string, string | undefined>;
 
@@ -65,6 +81,9 @@ const LIMITED: SpeakAccess = {
   status: 429,
   message: "Cloud speech is limited right now.",
 };
+
+/** The entries that this server knows of, for each store and key. */
+const remembered = new WeakMap<SpeakCounterStore, Map<string, Entry[]>>();
 
 let sharedStore: SpeakCounterStore | undefined;
 
@@ -122,44 +141,108 @@ export async function decideSpeakAccess(input: {
   now: number;
   env: SpeakEnv;
   store: SpeakCounterStore;
+  wait?: (ms: number) => Promise<void>;
 }): Promise<SpeakAccess> {
   const host = requestHost(input.origin, input.referer);
   if (!host || !hostAllowed(host, input.env)) return SITE_DENIED;
 
+  const { store, now, wait = sleep } = input;
+  const chars = Math.max(0, Math.floor(input.textLength));
+  const entry: Entry = { id: randomUUID().slice(0, 8), at: now, chars };
+  const claim = (key: string, isFull: (others: Entry[]) => boolean) =>
+    claimPlace({ store, key, entry, wait, isFull });
+
   try {
-    const visitorKey = `v:${visitorHash(input.ip)}`;
-    const visitor = visitorUsage(await input.store.get(visitorKey), input.now);
-    const global = globalUsage(await input.store.get(GLOBAL_KEY), input.now);
-    const length = Math.max(0, Math.floor(input.textLength));
-
-    if (
-      visitor.burst.count + 1 > SPEAK_LIMITS.burstRequests ||
-      visitor.day.count + 1 > SPEAK_LIMITS.visitorDailyRequests ||
-      visitor.day.chars + length > SPEAK_LIMITS.visitorDailyCharacters ||
-      global.day.count + 1 > SPEAK_LIMITS.globalDailyRequests ||
-      global.day.chars + length > SPEAK_LIMITS.globalDailyCharacters
-    ) {
-      return LIMITED;
-    }
-
-    const nextVisitor: VisitorUsage = {
-      burst: add(visitor.burst, 1, 0),
-      day: add(visitor.day, 1, length),
-    };
-    const nextGlobal: GlobalUsage = { day: add(global.day, 1, length) };
-
-    await input.store.set(visitorKey, nextVisitor, DAY_TTL_SECONDS);
-    await input.store.set(GLOBAL_KEY, nextGlobal, DAY_TTL_SECONDS);
-
-    const seenVisitor = await input.store.get(visitorKey);
-    const seenGlobal = await input.store.get(GLOBAL_KEY);
-    if (!visitorStuck(seenVisitor, nextVisitor) || !globalStuck(seenGlobal, nextGlobal)) {
-      return LIMITED;
-    }
-
-    return { ok: true };
+    // One after the other, so that a visitor who is over their own limit does
+    // not use up the shared one.
+    const allowed =
+      (await claim(`v:${visitorHash(input.ip)}`, (others) => {
+        const recent = others.filter(({ at }) => now - at < SPEAK_LIMITS.burstWindowMs);
+        return (
+          recent.length >= SPEAK_LIMITS.burstRequests ||
+          others.length >= SPEAK_LIMITS.visitorDailyRequests ||
+          totalChars(others) + chars > SPEAK_LIMITS.visitorDailyCharacters
+        );
+      })) &&
+      (await claim(
+        GLOBAL_KEY,
+        (others) =>
+          others.length >= SPEAK_LIMITS.globalDailyRequests ||
+          totalChars(others) + chars > SPEAK_LIMITS.globalDailyCharacters,
+      ));
+    return allowed ? { ok: true } : LIMITED;
   } catch {
     return LIMITED;
+  }
+}
+
+/** Adds an entry to a list. True once the entry is known to have been kept. */
+async function claimPlace({
+  store,
+  key,
+  entry,
+  wait,
+  isFull,
+}: {
+  store: SpeakCounterStore;
+  key: string;
+  entry: Entry;
+  wait: (ms: number) => Promise<void>;
+  isFull: (others: Entry[]) => boolean;
+}): Promise<boolean> {
+  // What this server remembers can be enough to refuse without any reads.
+  if (isFull(recall(store, key, entry.at))) return false;
+  let known = merge(...(await readCopies(store, key, entry.at)));
+
+  for (const pause of SETTLE_MS) {
+    // Nothing may be awaited between recalling and remembering, so that
+    // parallel requests on this server always see each other.
+    known = merge(known, recall(store, key, entry.at));
+    if (isFull(known.filter(({ id }) => id !== entry.id))) return false;
+    const written = merge(known, [entry]);
+    remember(store, key, written);
+    await store.set(key, written, DAY_TTL_SECONDS);
+
+    await wait(pause);
+    const copies = await readCopies(store, key, entry.at);
+    const kept = copies.some((copy) => includes(copy, entry));
+    // Another server wrote its own list without having seen this entry.
+    const overtaken = copies.some(
+      (copy) => !includes(copy, entry) && copy.some((other) => !includes(written, other)),
+    );
+    if (kept && !overtaken) return true;
+    known = merge(known, ...copies);
+  }
+  return false;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function readCopies(
+  store: SpeakCounterStore,
+  key: string,
+  now: number,
+): Promise<Entry[][]> {
+  return Promise.all(
+    Array.from({ length: COPIES }, async () => currentEntries(await store.get(key), now)),
+  );
+}
+
+function recall(store: SpeakCounterStore, key: string, now: number): Entry[] {
+  return currentEntries(remembered.get(store)?.get(key), now);
+}
+
+function remember(store: SpeakCounterStore, key: string, entries: Entry[]): void {
+  const memory = remembered.get(store) ?? new Map<string, Entry[]>();
+  remembered.set(store, memory);
+  // Newest last, so the visitor seen longest ago is the one dropped.
+  memory.delete(key);
+  memory.set(key, entries);
+  if (memory.size > REMEMBERED_KEYS) {
+    const [oldest] = memory.keys();
+    memory.delete(oldest);
   }
 }
 
@@ -220,75 +303,26 @@ function visitorHash(ip: string): string {
   return createHash("sha256").update(`pigin-speak:${ip}`).digest("hex").slice(0, 32);
 }
 
-function emptyBucket(now: number): Bucket {
-  return { start: now, count: 0, chars: 0 };
-}
-
-function roll(value: unknown, now: number, windowMs: number): Bucket {
-  if (!value || typeof value !== "object") return emptyBucket(now);
-  const record = value as Record<string, unknown>;
-  const start = record.start;
-  const count = record.count;
-  const chars = record.chars;
-  if (typeof start !== "number" || now < start || now - start >= windowMs) {
-    return emptyBucket(now);
-  }
-  return {
-    start,
-    count: whole(count),
-    chars: whole(chars),
-  };
-}
-
-function visitorUsage(value: unknown, now: number): VisitorUsage {
-  const record =
-    value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  return {
-    burst: roll(record.burst, now, SPEAK_LIMITS.burstWindowMs),
-    day: roll(record.day, now, SPEAK_LIMITS.dailyWindowMs),
-  };
-}
-
-function globalUsage(value: unknown, now: number): GlobalUsage {
-  const record =
-    value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  return { day: roll(record.day, now, SPEAK_LIMITS.dailyWindowMs) };
-}
-
-function whole(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-    ? Math.floor(value)
-    : 0;
-}
-
-function add(bucket: Bucket, count: number, chars: number): Bucket {
-  return {
-    start: bucket.start,
-    count: bucket.count + count,
-    chars: bucket.chars + chars,
-  };
-}
-
-function bucketStuck(seen: unknown, expected: Bucket): boolean {
-  if (!seen || typeof seen !== "object") return false;
-  const record = seen as Record<string, unknown>;
-  return (
-    record.start === expected.start &&
-    typeof record.count === "number" &&
-    typeof record.chars === "number" &&
-    record.count >= expected.count &&
-    record.chars >= expected.chars
+/** The entries of the last 24 hours. Anything else in the cache is ignored. */
+function currentEntries(value: unknown, now: number): Entry[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is Entry =>
+      typeof entry?.id === "string" &&
+      typeof entry.at === "number" &&
+      typeof entry.chars === "number" &&
+      Math.abs(now - entry.at) < SPEAK_LIMITS.dailyWindowMs,
   );
 }
 
-function visitorStuck(seen: unknown, expected: VisitorUsage): boolean {
-  if (!seen || typeof seen !== "object") return false;
-  const record = seen as Record<string, unknown>;
-  return bucketStuck(record.burst, expected.burst) && bucketStuck(record.day, expected.day);
+function merge(...lists: Entry[][]): Entry[] {
+  return [...new Map(lists.flat().map((entry) => [entry.id, entry])).values()];
 }
 
-function globalStuck(seen: unknown, expected: GlobalUsage): boolean {
-  if (!seen || typeof seen !== "object") return false;
-  const record = seen as Record<string, unknown>;
-  return bucketStuck(record.day, expected.day);
+function includes(list: Entry[], entry: Entry): boolean {
+  return list.some(({ id }) => id === entry.id);
+}
+
+function totalChars(entries: Entry[]): number {
+  return entries.reduce((total, { chars }) => total + chars, 0);
 }

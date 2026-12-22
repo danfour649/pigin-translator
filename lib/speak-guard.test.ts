@@ -30,6 +30,7 @@ async function allow(
     now: NOW,
     env: previewEnv,
     store,
+    wait: async () => {},
     ...overrides,
   });
 }
@@ -171,6 +172,141 @@ test("daily character and shared budgets stop a longer run", async () => {
   );
 });
 
+type Entry = { id: string; at: number; chars: number };
+
+/** Keeps every list a key has held, so that a test can answer with an old one. */
+function versionedStore() {
+  const versions = new Map<string, Entry[][]>();
+  return {
+    read: (key: string, behind = 0) => versions.get(key)?.at(-1 - behind) ?? null,
+    write(key: string, value: unknown) {
+      const list = structuredClone(value) as Entry[];
+      versions.set(key, [...(versions.get(key) ?? []), list]);
+    },
+  };
+}
+
+function recordWaits() {
+  const waits: number[] = [];
+  return { waits, wait: async (ms: number) => void waits.push(ms) };
+}
+
+const { burstRequests, globalDailyRequests } = SPEAK_LIMITS;
+/** One entry goes on the visitor's list, then one on the shared list. */
+const SETTLED_AT_ONCE = [15, 15];
+const SETTLED_AT_SECOND_LOOK = [15, 25, 15, 25];
+
+test("out-of-date copies neither refuse a visitor nor lose a count", async () => {
+  const cache = versionedStore();
+  const reads = new Map<string, number>();
+  // A new object each time is a new server, which remembers nothing.
+  const server = (): SpeakCounterStore => ({
+    async get(key) {
+      const n = (reads.get(key) ?? 0) + 1;
+      reads.set(key, n);
+      return cache.read(key, n % 3 === 0 ? 0 : 1);
+    },
+    set: async (key, value) => cache.write(key, value),
+  });
+  const { waits, wait } = recordWaits();
+
+  for (let i = 0; i < burstRequests; i += 1) {
+    assert.equal((await allow(server(), { now: NOW + i, wait })).ok, true);
+  }
+  assert.equal((await allow(server(), { now: NOW + burstRequests, wait })).status, 429);
+  assert.equal(cache.read("global")?.length, burstRequests);
+  assert.deepEqual(waits, Array(burstRequests).fill(SETTLED_AT_ONCE).flat());
+});
+
+test("one server counts its own requests even when every copy is out of date", async () => {
+  const cache = versionedStore();
+  const reads = new Map<string, number>();
+  let total = 0;
+  const store: SpeakCounterStore = {
+    async get(key) {
+      total += 1;
+      const n = reads.get(key) ?? 0;
+      reads.set(key, n + 1);
+      // Three reads before the entry is written, three after, three at the
+      // second look. Only the last three are up to date.
+      return cache.read(key, [2, 1, 0][Math.floor(n / 3) % 3]);
+    },
+    set: async (key, value) => cache.write(key, value),
+  };
+  const { waits, wait } = recordWaits();
+
+  for (let i = 0; i < burstRequests; i += 1) {
+    assert.equal((await allow(store, { now: NOW + i, wait })).ok, true);
+  }
+  assert.deepEqual(waits, Array(burstRequests).fill(SETTLED_AT_SECOND_LOOK).flat());
+
+  total = 0;
+  assert.equal((await allow(store, { now: NOW + burstRequests, wait })).status, 429);
+  assert.equal(total, 0, "a server that knows the limit is reached asks nobody");
+});
+
+test("parallel requests on one server never share a place", async () => {
+  // Reads and writes finish in a jumbled order.
+  let turn = 0;
+  const jumble = () =>
+    new Promise((resolve) => setTimeout(resolve, (turn = (turn * 7 + 3) % 5)));
+  const allowed = async (count: number, ip: (i: number) => string) => {
+    const inner = createMemorySpeakStore();
+    const store: SpeakCounterStore = {
+      get: async (key) => (await jumble(), inner.get(key)),
+      set: async (key, value, ttl) => (await jumble(), inner.set(key, value, ttl)),
+    };
+    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms / 5));
+    const answers = await Promise.all(
+      Array.from({ length: count }, (_, i) => allow(store, { ip: ip(i), textLength: 1, wait })),
+    );
+    return answers.filter((answer) => answer.ok).length;
+  };
+
+  assert.equal(await allowed(120, () => "203.0.113.10"), burstRequests);
+  assert.equal(await allowed(240, (i) => `198.51.100.${i}`), globalDailyRequests);
+});
+
+test("servers that write at the same moment keep each other's entries", async () => {
+  const cache = versionedStore();
+  const other = { id: "other", at: NOW, chars: 5 };
+  const met = new Set<string>();
+  let reads = 0;
+  const store: SpeakCounterStore = {
+    // While the lists differ, some copies show one and some the other.
+    get: async (key) => cache.read(key, (reads += 1) % 2),
+    async set(key, value) {
+      cache.write(key, value);
+      if (met.has(key)) cache.write(key, value);
+      // The other server read the list before this entry was on it.
+      else cache.write(key, [other]);
+      met.add(key);
+    },
+  };
+  const { waits, wait } = recordWaits();
+
+  assert.equal((await allow(store, { wait })).ok, true);
+  assert.deepEqual(waits, SETTLED_AT_SECOND_LOOK);
+  const shared = cache.read("global") ?? [];
+  assert.equal(shared.length, 2);
+  assert.ok(shared.some(({ id }) => id === other.id));
+});
+
+test("a write that is lost once is made again", async () => {
+  const inner = createMemorySpeakStore();
+  const lost = new Set<string>();
+  const flaky: SpeakCounterStore = {
+    get: (key) => inner.get(key),
+    async set(key, value, ttl) {
+      if (lost.has(key)) await inner.set(key, value, ttl);
+      lost.add(key);
+    },
+  };
+  const { waits, wait } = recordWaits();
+  assert.equal((await allow(flaky, { wait })).ok, true);
+  assert.deepEqual(waits, SETTLED_AT_SECOND_LOOK);
+});
+
 test("a cache that forgets writes does not allow the call", async () => {
   const store: SpeakCounterStore = {
     async get() {
@@ -179,6 +315,36 @@ test("a cache that forgets writes does not allow the call", async () => {
     async set() {},
   };
   assert.equal((await allow(store)).status, 429);
+});
+
+test("a cache that stops storing does not allow the call", async () => {
+  const inner = createMemorySpeakStore();
+  assert.equal((await allow(inner)).ok, true);
+  const frozen: SpeakCounterStore = { get: (key) => inner.get(key), async set() {} };
+  assert.equal((await allow(frozen, { now: NOW + 1 })).status, 429);
+});
+
+test("a visitor over their own limit does not use up the shared one", async () => {
+  const store = createMemorySpeakStore();
+  for (let i = 0; i < burstRequests + 20; i += 1) await allow(store, { now: NOW + i });
+  assert.equal(((await store.get("global")) as Entry[]).length, burstRequests);
+});
+
+test("yesterday's entries and anything unreadable are dropped", async () => {
+  const store = createMemorySpeakStore();
+  const yesterday = NOW - SPEAK_LIMITS.dailyWindowMs;
+  const old = Array.from({ length: globalDailyRequests }, (_, i) => ({
+    id: `old-${i}`,
+    at: yesterday,
+    chars: 1,
+  }));
+  await store.set("global", [...old, null, { id: 1 }], 60);
+  assert.equal((await allow(store)).ok, true);
+  assert.equal(((await store.get("global")) as Entry[]).length, 1);
+
+  // Before 2026-12-22 a counter was an object, not a list.
+  await store.set("global", { day: { start: NOW, count: 160, chars: 0 } }, 60);
+  assert.equal((await allow(store, { ip: "203.0.113.11" })).ok, true);
 });
 
 test("client address prefers x-real-ip", () => {
