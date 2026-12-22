@@ -14,7 +14,7 @@ Translation runs on the server. Microphone audio never goes to Pigin. Listening 
 
 The page is laid out as the Nigerian flag. English goes in the white band, and Naijá and Yorùbá come back in the green bands on either side. On a phone the bands stack, English first.
 
-- **Eagle** (`lib/eagle.ts`, `components/brand.tsx`): an original mark in the spirit of the Super Eagles, not the NFF crest. The wings are sound waves and the body is a dùndún, the talking drum. `app/icon.svg`, `app/apple-icon.png` and the home screen icons in `public/` use a heavier three-feather cut for small sizes.
+- **Eagle** (`lib/eagle.ts`, `components/brand.tsx`): an original drawing that takes its stance from the Super Eagles crest, with arched wings and the head turned to the right. It stands on a dùndún, the talking drum, where the crest has a football. It is not the crest, which belongs to the Nigeria Football Federation. `app/icon.svg`, `app/apple-icon.png` and the home screen icons in `public/` use the head and shoulders alone, which hold up at small sizes.
 - **Cloth** (`public/adire.svg`): an adire-inspired repeat, used as a CSS mask through the `.adire` class so it takes any colour.
 - **Type**: Ojuju for display and Radio Canada for text. Both stack a dot below and a tone mark on one letter (ẹ́, ọ̀). Many fonts do not, so check a line of Yorùbá before changing either.
 - **Colour**: tokens are at the top of `app/globals.css`.

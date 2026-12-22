@@ -1,22 +1,14 @@
-import {
-  EAGLE_BODY,
-  EAGLE_HEAD,
-  EAGLE_MIRROR,
-  EAGLE_WING,
-} from "@/lib/eagle";
+import { EAGLE, EAGLE_WING } from "@/lib/eagle";
 
 export function EagleMark({ className }: { className?: string }) {
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 0 120 120"
+      viewBox={EAGLE.viewBox}
       fill="currentColor"
       className={className}
     >
-      <path d={EAGLE_WING} />
-      <path d={EAGLE_WING} transform={EAGLE_MIRROR} />
-      <path d={EAGLE_HEAD} fillRule="evenodd" />
-      <path d={EAGLE_BODY} />
+      <path d={EAGLE.path} fillRule="evenodd" />
     </svg>
   );
 }
@@ -25,7 +17,7 @@ export function EagleMark({ className }: { className?: string }) {
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-[0.22em] ${className}`}>
-      <EagleMark className="h-[1.75em] w-[1.75em] text-flag" />
+      <EagleMark className="h-[1.9em] w-auto text-flag" />
       <span className="display leading-none text-ink">Pigin</span>
     </span>
   );
@@ -42,11 +34,11 @@ export function EagleWing({
   return (
     <svg
       aria-hidden="true"
-      viewBox="74.5 6 46 85"
+      viewBox={EAGLE_WING.viewBox}
       fill="currentColor"
       className={`${side === "left" ? "-scale-x-100" : ""} ${className}`}
     >
-      <path d={EAGLE_WING} />
+      <path d={EAGLE_WING.path} />
     </svg>
   );
 }
