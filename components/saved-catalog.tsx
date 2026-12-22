@@ -21,8 +21,10 @@ const NAIJA = LANGUAGES.naija.label;
 const YORUBA = LANGUAGES.yoruba.label;
 
 export function SavedCatalog({
+  canStore,
   onOpen,
 }: {
+  canStore: boolean;
   onOpen: (item: CatalogItem) => void;
 }) {
   const strings = useStrings();
@@ -91,7 +93,7 @@ export function SavedCatalog({
         {t.title}
       </h2>
       <p className="mt-2 max-w-prose text-base text-soft">
-        {items.length === 0 ? t.none : t.some}
+        {!canStore ? t.blocked : items.length === 0 ? t.none : t.some}
       </p>
       {items.length === 0 && !removedNotice ? null : (
         <ul className="mt-6 flex flex-col gap-4">

@@ -149,6 +149,8 @@ export const pcm: Strings = {
     title: "Translations wey you save",
     none: "You never save anything. Touch the bookmark wey dey near “Translate am” make you keep translation here.",
     some: "All of them dey inside this browser. Open one make you hear am again or practise am.",
+    blocked:
+      "This browser no gree make Pigin keep anything, so you no fit save translation for here.",
     removed: (english) => `“${english}” don comot`,
     undo: "Bring am back",
     missing: (language) => `${language} text no dey here.`,

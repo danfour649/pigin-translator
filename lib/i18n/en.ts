@@ -152,6 +152,8 @@ export const en = {
     title: "Saved translations",
     none: "Nothing saved yet. Tap the bookmark beside Translate to keep a translation here.",
     some: "These stay in this browser. Open one to hear it again or practise it.",
+    blocked:
+      "This browser does not let Pigin store anything, so translations cannot be saved here.",
     removed: (english: string) => `Removed “${english}”`,
     undo: "Undo",
     missing: (language: string) => `No ${language} text was saved.`,

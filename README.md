@@ -163,7 +163,7 @@ npm run lint   # eslint
 
 One visitor may make 120 of these requests and send 60,000 characters per 24 hours, which on the page is 60 translations. Past either cap the route returns `429` without calling the model, and its `error` is shown in the same place. Requests are counted the way the ones for speech are, on a separate list, so people who share an internet address share the limit. There is one difference: when a request’s own entry never shows up, it is allowed, so that a broken cache does not stop the translator.
 
-Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh, and saving one sends nothing. Opening one puts its text back in the bands, corrected if there is a correction. From there Speak sends it to the voice provider, and Try again sends the English to the translation model when a language was missing.
+Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh, and saving one sends nothing. Where the browser blocks storage, the rest of the page still works, Save is switched off, and the list says why. Opening one puts its text back in the bands, corrected if there is a correction. From there Speak sends it to the voice provider, and Try again sends the English to the translation model when a language was missing.
 
 ```json
 {

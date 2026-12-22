@@ -69,9 +69,26 @@ export function parseCatalog(raw: string | null): CatalogItem[] {
   }
 }
 
+/**
+ * Null where the browser is set to block storage, or the page is in a frame
+ * that may not use it. Even looking at localStorage throws there.
+ */
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this browser lets the site keep a list at all. */
+export function canStoreCatalog(): boolean {
+  return storage() !== null;
+}
+
 export function getCatalogSnapshot(): CatalogItem[] {
   if (typeof window === "undefined") return EMPTY_CATALOG;
-  const raw = window.localStorage.getItem(CATALOG_STORAGE_KEY);
+  const raw = storage()?.getItem(CATALOG_STORAGE_KEY) ?? null;
   if (raw === cachedRaw) return cachedItems;
   cachedRaw = raw;
   cachedItems = parseCatalog(raw);
@@ -133,7 +150,7 @@ export function removeCatalogItem(id: string) {
 
 function writeCatalog(items: CatalogItem[]) {
   const raw = JSON.stringify(items);
-  window.localStorage.setItem(CATALOG_STORAGE_KEY, raw);
+  storage()?.setItem(CATALOG_STORAGE_KEY, raw);
   cachedRaw = raw;
   cachedItems = items;
   window.dispatchEvent(new Event(CATALOG_EVENT));

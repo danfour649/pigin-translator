@@ -154,6 +154,8 @@ export const yo: Strings = {
     title: "Àwọn ìtumọ̀ tí o fi pamọ́",
     none: "O kò tíì fi nǹkan kan pamọ́. Tẹ àmì ìpamọ́ tó wà lẹ́gbẹ̀ẹ́ “Túmọ̀ rẹ̀” láti fi ìtumọ̀ pamọ́ síbí.",
     some: "Inú aṣàwákiri yìí ni àwọn wọ̀nyí wà. Ṣí ọ̀kan láti tún un gbọ́ tàbí láti fi kọ́ra.",
+    blocked:
+      "Aṣàwákiri yìí kò gbà kí Pigin fi nǹkan kan pamọ́, nítorí náà o kò lè fi ìtumọ̀ pamọ́ síbí.",
     removed: (english) => `A ti yọ “${english}” kúrò`,
     undo: "Dá a padà",
     missing: (language) => `Kò sí ọ̀rọ̀ ${language} tí a fi pamọ́.`,

@@ -2,6 +2,7 @@
 
 import {
   addCatalogItem,
+  canStoreCatalog,
   correctedText,
   fillCatalogText,
   getCatalogSnapshot,
@@ -157,6 +158,11 @@ export function Translator() {
     subscribeBrowser,
     synthesisSupported,
     () => false,
+  );
+  const canStore = useSyncExternalStore(
+    subscribeBrowser,
+    canStoreCatalog,
+    () => true,
   );
 
   const catalog = useSyncExternalStore(
@@ -1047,6 +1053,7 @@ export function Translator() {
     active !== null &&
     catalog.some((item) => item.id === savedAs[active.id]);
   const canSave =
+    canStore &&
     active !== null &&
     !active.sides.naija.pending &&
     !active.sides.yoruba.pending &&
@@ -1228,7 +1235,13 @@ export function Translator() {
                 disabled={!canSave}
                 aria-disabled={activeSaved || undefined}
                 aria-label={activeSaved ? t.save.savedThis : t.save.saveThis}
-                title={activeSaved ? t.save.savedHere : t.save.save}
+                title={
+                  !canStore
+                    ? t.saved.blocked
+                    : activeSaved
+                      ? t.save.savedHere
+                      : t.save.save
+                }
                 className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-mist text-leaf hover:bg-fog disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <BookmarkIcon className="h-6 w-6" filled={activeSaved} />
@@ -1357,7 +1370,7 @@ export function Translator() {
         </section>
       ) : null}
 
-      <SavedCatalog onOpen={openSaved} />
+      <SavedCatalog canStore={canStore} onOpen={openSaved} />
     </div>
   );
 }
