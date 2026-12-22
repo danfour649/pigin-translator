@@ -9,6 +9,7 @@ import {
   subscribeCatalog,
   type CatalogItem,
 } from "@/lib/catalog";
+import { copyText } from "@/lib/copy-text";
 import {
   EXAMPLE_PHRASES,
   LANGUAGE_IDS,
@@ -1021,20 +1022,19 @@ export function Translator() {
       language
     ].text;
     if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-      updateEntry(entryId, language, { copied: true });
-      const key = `${entryId}:${language}`;
-      const existing = copyTimers.current[key];
-      if (existing) window.clearTimeout(existing);
-      copyTimers.current[key] = window.setTimeout(() => {
-        updateEntry(entryId, language, { copied: false });
-      }, 2000);
-    } catch {
+    if (!(await copyText(value))) {
       updateEntry(entryId, language, {
         error: "Copying was blocked by the browser.",
       });
+      return;
     }
+    updateEntry(entryId, language, { copied: true });
+    const key = `${entryId}:${language}`;
+    const existing = copyTimers.current[key];
+    if (existing) window.clearTimeout(existing);
+    copyTimers.current[key] = window.setTimeout(() => {
+      updateEntry(entryId, language, { copied: false });
+    }, 2000);
   }
 
   const listening = phase === "listening";
