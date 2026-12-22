@@ -1,9 +1,4 @@
-import {
-  EAGLE_BODY,
-  EAGLE_HEAD,
-  EAGLE_MIRROR,
-  EAGLE_WING,
-} from "@/lib/eagle";
+import { EAGLE, EAGLE_WING } from "@/lib/eagle";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
@@ -64,11 +59,8 @@ export default function OpengraphImage() {
             background: "#ffffff",
           }}
         >
-          <svg width="260" height="260" viewBox="0 0 120 120" fill={FLAG}>
-            <path d={EAGLE_WING} />
-            <path d={EAGLE_WING} transform={EAGLE_MIRROR} />
-            <path d={EAGLE_HEAD} fillRule="evenodd" />
-            <path d={EAGLE_BODY} />
+          <svg width="283" height="290" viewBox={EAGLE.viewBox} fill={FLAG}>
+            <path d={EAGLE.path} fillRule="evenodd" />
           </svg>
           <div style={{ fontSize: 116, lineHeight: 1.1, color: INK }}>
             Pigin
@@ -125,9 +117,9 @@ function GreenBand({
       }}
     >
       <svg
-        width="260"
-        height="480"
-        viewBox="74.5 6 46 85"
+        width="274"
+        height="510"
+        viewBox={EAGLE_WING.viewBox}
         fill={WING}
         style={{
           position: "absolute",
@@ -135,7 +127,7 @@ function GreenBand({
           ...(left ? { right: 0, transform: "scaleX(-1)" } : { left: 0 }),
         }}
       >
-        <path d={EAGLE_WING} />
+        <path d={EAGLE_WING.path} />
       </svg>
       {/* One column of the cloth: the image is six 45px tiles wide. */}
       <div
