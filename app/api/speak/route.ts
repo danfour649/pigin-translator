@@ -5,12 +5,9 @@ import {
   parseSpeakBody,
   synthesizeAzureSpeech,
 } from "@/lib/azure-speech";
+import { clientAddress } from "@/lib/rate-limit";
 import { chooseSpeakBackend } from "@/lib/speak-cloud";
-import {
-  clientAddress,
-  decideSpeakAccess,
-  speakCounterStore,
-} from "@/lib/speak-guard";
+import { decideSpeakAccess, speakCounterStore } from "@/lib/speak-guard";
 import {
   SPITCH_NAIJA_VOICE,
   SPITCH_YORUBA_VOICE,

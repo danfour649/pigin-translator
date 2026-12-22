@@ -161,6 +161,8 @@ npm run lint   # eslint
 
 `language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, and shows each translation as soon as it arrives. A gateway rejection is returned as `error` and shown in that language’s band, with a button to try that language again. When the model is what failed, `reason` (`rejected`, `failed` or `empty`), `model` and `detail` say the same in parts, so the page can word it in the language of the site.
 
+One visitor may make 120 of these requests and send 60,000 characters per 24 hours, which on the page is 60 translations. Past either cap the route returns `429` without calling the model, and its `error` is shown in the same place. Requests are counted the way the ones for speech are, on a separate list, so people who share an internet address share the limit. There is one difference: when a request’s own entry never shows up, it is allowed, so that a broken cache does not stop the translator.
+
 Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh, and saving one sends nothing. Opening one puts its text back in the bands, corrected if there is a correction. From there Speak sends it to the voice provider, and Try again sends the English to the translation model when a language was missing.
 
 ```json

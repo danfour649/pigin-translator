@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  SPEAK_LIMITS,
   clientAddress,
-  createMemorySpeakStore,
-  decideSpeakAccess,
-  type SpeakCounterStore,
-} from "./speak-guard.ts";
+  createMemoryStore,
+  type CounterStore,
+  type Entry,
+} from "./rate-limit.ts";
+import { SPEAK_LIMITS, decideSpeakAccess } from "./speak-guard.ts";
 
 const NOW = 1_700_000_000_000;
 const PREVIEW = "pigin-translator-git-main-danfour.vercel.app";
@@ -19,7 +19,7 @@ const previewEnv = {
 };
 
 async function allow(
-  store: SpeakCounterStore,
+  store: CounterStore,
   overrides: Partial<Parameters<typeof decideSpeakAccess>[0]> = {},
 ) {
   return decideSpeakAccess({
@@ -36,9 +36,9 @@ async function allow(
 }
 
 test("header-less and cross-site callers are denied without counting", async () => {
-  const store = createMemorySpeakStore();
+  const store = createMemoryStore();
   const sets: string[] = [];
-  const watching: SpeakCounterStore = {
+  const watching: CounterStore = {
     get: (key) => store.get(key),
     set: async (key, value, ttl) => {
       sets.push(key);
@@ -69,7 +69,7 @@ test("header-less and cross-site callers are denied without counting", async () 
 });
 
 test("production and this deployment's preview hosts are allowed", async () => {
-  const store = createMemorySpeakStore();
+  const store = createMemoryStore();
   assert.equal((await allow(store)).ok, true);
   assert.equal(
     (await allow(store, { origin: `https://${PREVIEW}/`, ip: "203.0.113.11" })).ok,
@@ -100,7 +100,7 @@ test("production and this deployment's preview hosts are allowed", async () => {
 });
 
 test("localhost is allowed only off Vercel", async () => {
-  const store = createMemorySpeakStore();
+  const store = createMemoryStore();
   assert.equal(
     (
       await allow(store, {
@@ -128,7 +128,7 @@ test("localhost is allowed only off Vercel", async () => {
 });
 
 test("a burst from one visitor stops before Azure would be called again", async () => {
-  const store = createMemorySpeakStore();
+  const store = createMemoryStore();
   for (let i = 0; i < SPEAK_LIMITS.burstRequests; i += 1) {
     assert.equal((await allow(store, { now: NOW + i })).ok, true);
   }
@@ -142,7 +142,7 @@ test("a burst from one visitor stops before Azure would be called again", async 
 });
 
 test("daily character and shared budgets stop a longer run", async () => {
-  const store = createMemorySpeakStore();
+  const store = createMemoryStore();
   const length = 4_000;
   assert.equal((await allow(store, { textLength: length, ip: "203.0.113.20" })).ok, true);
   assert.equal((await allow(store, { textLength: length, ip: "203.0.113.20" })).ok, true);
@@ -153,7 +153,7 @@ test("daily character and shared budgets stop a longer run", async () => {
     429,
   );
 
-  const shared = createMemorySpeakStore();
+  const shared = createMemoryStore();
   let used = 0;
   let visitors = 0;
   while (used + 1_000 <= SPEAK_LIMITS.globalDailyCharacters) {
@@ -171,8 +171,6 @@ test("daily character and shared budgets stop a longer run", async () => {
     429,
   );
 });
-
-type Entry = { id: string; at: number; chars: number };
 
 /** Keeps every list a key has held, so that a test can answer with an old one. */
 function versionedStore() {
@@ -200,7 +198,7 @@ test("out-of-date copies neither refuse a visitor nor lose a count", async () =>
   const cache = versionedStore();
   const reads = new Map<string, number>();
   // A new object each time is a new server, which remembers nothing.
-  const server = (): SpeakCounterStore => ({
+  const server = (): CounterStore => ({
     async get(key) {
       const n = (reads.get(key) ?? 0) + 1;
       reads.set(key, n);
@@ -222,7 +220,7 @@ test("one server counts its own requests even when every copy is out of date", a
   const cache = versionedStore();
   const reads = new Map<string, number>();
   let total = 0;
-  const store: SpeakCounterStore = {
+  const store: CounterStore = {
     async get(key) {
       total += 1;
       const n = reads.get(key) ?? 0;
@@ -251,8 +249,8 @@ test("parallel requests on one server never share a place", async () => {
   const jumble = () =>
     new Promise((resolve) => setTimeout(resolve, (turn = (turn * 7 + 3) % 5)));
   const allowed = async (count: number, ip: (i: number) => string) => {
-    const inner = createMemorySpeakStore();
-    const store: SpeakCounterStore = {
+    const inner = createMemoryStore();
+    const store: CounterStore = {
       get: async (key) => (await jumble(), inner.get(key)),
       set: async (key, value, ttl) => (await jumble(), inner.set(key, value, ttl)),
     };
@@ -272,7 +270,7 @@ test("servers that write at the same moment keep each other's entries", async ()
   const other = { id: "other", at: NOW, chars: 5 };
   const met = new Set<string>();
   let reads = 0;
-  const store: SpeakCounterStore = {
+  const store: CounterStore = {
     // While the lists differ, some copies show one and some the other.
     get: async (key) => cache.read(key, (reads += 1) % 2),
     async set(key, value) {
@@ -293,9 +291,9 @@ test("servers that write at the same moment keep each other's entries", async ()
 });
 
 test("a write that is lost once is made again", async () => {
-  const inner = createMemorySpeakStore();
+  const inner = createMemoryStore();
   const lost = new Set<string>();
-  const flaky: SpeakCounterStore = {
+  const flaky: CounterStore = {
     get: (key) => inner.get(key),
     async set(key, value, ttl) {
       if (lost.has(key)) await inner.set(key, value, ttl);
@@ -308,7 +306,7 @@ test("a write that is lost once is made again", async () => {
 });
 
 test("a cache that forgets writes does not allow the call", async () => {
-  const store: SpeakCounterStore = {
+  const store: CounterStore = {
     async get() {
       return null;
     },
@@ -318,20 +316,20 @@ test("a cache that forgets writes does not allow the call", async () => {
 });
 
 test("a cache that stops storing does not allow the call", async () => {
-  const inner = createMemorySpeakStore();
+  const inner = createMemoryStore();
   assert.equal((await allow(inner)).ok, true);
-  const frozen: SpeakCounterStore = { get: (key) => inner.get(key), async set() {} };
+  const frozen: CounterStore = { get: (key) => inner.get(key), async set() {} };
   assert.equal((await allow(frozen, { now: NOW + 1 })).status, 429);
 });
 
 test("a visitor over their own limit does not use up the shared one", async () => {
-  const store = createMemorySpeakStore();
+  const store = createMemoryStore();
   for (let i = 0; i < burstRequests + 20; i += 1) await allow(store, { now: NOW + i });
   assert.equal(((await store.get("global")) as Entry[]).length, burstRequests);
 });
 
 test("yesterday's entries and anything unreadable are dropped", async () => {
-  const store = createMemorySpeakStore();
+  const store = createMemoryStore();
   const yesterday = NOW - SPEAK_LIMITS.dailyWindowMs;
   const old = Array.from({ length: globalDailyRequests }, (_, i) => ({
     id: `old-${i}`,
