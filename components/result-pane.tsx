@@ -30,14 +30,19 @@ import {
   useEffect,
   useId,
   useReducer,
+  useRef,
   type ReactNode,
   type Ref,
 } from "react";
 
 export type Side = {
   text: string;
+  /** This language is being translated now. */
+  pending: boolean;
   provider: string | null;
   model: string | null;
+  /** The text is the visitor's own correction, not the model's. */
+  corrected: boolean;
   error: string | null;
   voiceNote: string | null;
   audioHint: string | null;
@@ -85,12 +90,10 @@ export function phraseSize(length: number) {
 export function ResultPane({
   ref,
   language,
-  status,
   side,
   clip,
   sourceNote,
   canPlay,
-  translating,
   preparing,
   speaking,
   learnOpen,
@@ -101,6 +104,7 @@ export function ResultPane({
   className,
   getSpeaker,
   onLoadClip,
+  onRetry,
   onLearn,
   onLearnWords,
   onLoopChange,
@@ -114,13 +118,11 @@ export function ResultPane({
 }: {
   ref?: Ref<HTMLElement>;
   language: LanguageId;
-  status: "placeholder" | "pending" | "ready";
   side: Side;
   clip: SavedCloudAudio | null;
   /** Set when the English box no longer matches this translation. */
   sourceNote: string | null;
   canPlay: boolean;
-  translating: boolean;
   preparing: boolean;
   speaking: boolean;
   learnOpen: boolean;
@@ -131,6 +133,7 @@ export function ResultPane({
   className?: string;
   getSpeaker: () => HTMLAudioElement | null;
   onLoadClip: (url: string) => void;
+  onRetry: () => void;
   onLearn: () => void;
   onLearnWords: () => void;
   onLoopChange: (loop: boolean) => void;
@@ -159,13 +162,13 @@ export function ResultPane({
     <section
       ref={ref}
       aria-labelledby={titleId}
-      className={`on-green relative isolate flex flex-col overflow-hidden bg-field px-5 pt-8 pb-8 @2xl:px-8 @5xl:pt-(--flag-top) ${
+      className={`on-green relative isolate overflow-hidden bg-field px-5 pt-8 pb-8 @2xl:row-span-2 @2xl:grid @2xl:grid-cols-1 @2xl:grid-rows-subgrid @2xl:px-8 @5xl:pt-(--flag-top) ${
         edge === "left" ? "@7xl:pr-10 @7xl:pl-24" : "@7xl:pr-24 @7xl:pl-10"
       } ${className ?? ""}`}
     >
       <EagleWing
         side={edge}
-        className={`pointer-events-none absolute bottom-0 -z-10 h-full max-h-[44rem] text-forest/30 @5xl:h-[82%] ${
+        className={`pointer-events-none absolute top-0 -z-10 h-[22rem] text-forest/30 @2xl:h-[28rem] @5xl:top-[calc(var(--flag-h)*0.18)] @5xl:h-[calc(var(--flag-h)*0.82)] ${
           edge === "left" ? "right-0" : "left-0"
         }`}
       />
@@ -174,173 +177,197 @@ export function ResultPane({
           edge === "left" ? "left-0" : "right-0"
         }`}
       />
-      <h2 id={titleId} lang={item.htmlLang} className="display pane-title">
-        <span className="@2xl:block">{copy.title[0]}</span>{" "}
-        <span className="@2xl:block">{copy.title[1]}</span>
-      </h2>
-      <p className="mt-2 text-base text-mint">{copy.note}</p>
+      <div className="flex flex-col">
+        <h2 id={titleId} lang={item.htmlLang} className="display pane-title">
+          <span className="@2xl:block">{copy.title[0]}</span>{" "}
+          <span className="@2xl:block">{copy.title[1]}</span>
+        </h2>
+        <p className="mt-2 text-base text-mint">{copy.note}</p>
 
-      <div
-        aria-live="polite"
-        className="mt-6 flex min-h-28 flex-1 flex-col @5xl:mt-8"
-      >
-        {side.text ? (
-          <>
-            {sourceNote ? (
-              <p className="mb-2 line-clamp-2 text-sm text-mint">
-                For “{sourceNote}”
-              </p>
-            ) : null}
-            <p
-              lang={item.htmlLang}
-              className={`arrive font-medium break-words whitespace-pre-wrap ${phraseSize(side.text.length)}`}
-            >
-              {wordsActive
-                ? splitWords(side.text).map((word, index) => (
-                    <Fragment key={index}>
-                      <span
-                        className={
-                          index === activeWord
-                            ? "-mx-1 rounded-md bg-white px-1 text-field"
-                            : undefined
-                        }
-                      >
-                        {word}
-                      </span>{" "}
-                    </Fragment>
-                  ))
-                : side.text}
-            </p>
-          </>
-        ) : status === "pending" ? (
-          <p className="flex items-center gap-3 text-2xl text-mint">
-            <ToneBars />
-            Translating…
-          </p>
-        ) : side.error ? null : (
-          <p className="text-3xl leading-snug text-white/65">
-            <span className="sr-only">
-              The {item.description} translation will show up here. For example,
-              “{SAMPLE_ENGLISH}” is{" "}
-            </span>
-            <span lang={item.htmlLang}>{copy.sample}</span>
-          </p>
-        )}
-        {side.error ? (
-          <p
-            role="alert"
-            className="mt-3 rounded-xl bg-white px-4 py-3 text-base text-alert"
-          >
-            {side.error}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        {sounding ? (
-          <button
-            type="button"
-            onClick={onStop}
-            aria-label={`Stop ${item.label}`}
-            className="inline-flex h-12 min-w-28 items-center justify-center gap-2 rounded-full bg-white px-5 font-semibold text-field hover:bg-mint"
-          >
-            {preparing ? <ToneBars /> : <StopIcon />}
-            Stop
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onSpeak}
-            disabled={!side.text || !canPlay || translating}
-            aria-label={`Speak ${item.label}`}
-            className="inline-flex h-12 min-w-28 items-center justify-center gap-2 rounded-full bg-white px-5 font-semibold text-field hover:bg-mint disabled:cursor-not-allowed disabled:bg-white/25 disabled:text-white"
-          >
-            <DrumIcon />
-            Speak
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onLearn}
-          disabled={!side.text || !canPlay || translating}
-          aria-expanded={learnOpen}
-          aria-label={`Learn ${item.label} pronunciation`}
-          title="Practise: play the recording with controls, or hear it word by word"
-          className={`inline-flex h-12 items-center gap-2 rounded-full border-2 border-white px-5 font-semibold disabled:cursor-not-allowed disabled:border-white/40 ${
-            learnOpen ? "bg-white text-field" : "hover:bg-white/15"
-          }`}
+        <div
+          aria-live="polite"
+          className="mt-6 flex min-h-28 flex-1 flex-col @5xl:mt-8"
         >
-          <LearnIcon />
-          Learn
-        </button>
-        <span className="flex items-center">
-          <PaneAction
-            label={`Replay ${item.label}`}
-            title="Replay"
-            onClick={onReplay}
-            disabled={
-              !side.text || !(clip || canPlay) || translating || preparing
-            }
-          >
-            <ReplayIcon />
-          </PaneAction>
-          <PaneAction
-            label={side.copied ? `${item.label} copied` : `Copy ${item.label}`}
-            title={side.copied ? "Copied" : "Copy"}
-            onClick={onCopy}
-            disabled={!side.text}
-          >
-            {side.copied ? <CheckIcon /> : <CopyIcon />}
-          </PaneAction>
-          {clip ? (
-            <PaneAction
-              label={`Download ${item.label} audio`}
-              title="Download an MP3 you can attach in WhatsApp or Messages"
-              onClick={onDownload}
-            >
-              <DownloadIcon />
-            </PaneAction>
+          {side.text ? (
+            <>
+              {sourceNote ? (
+                <p className="mb-2 line-clamp-2 text-sm text-mint">
+                  For “{sourceNote}”
+                </p>
+              ) : null}
+              <p
+                lang={item.htmlLang}
+                className={`arrive font-medium break-words whitespace-pre-wrap ${phraseSize(side.text.length)}`}
+              >
+                {wordsActive
+                  ? splitWords(side.text).map((word, index) => (
+                      <Fragment key={index}>
+                        <span
+                          className={
+                            index === activeWord
+                              ? "-mx-1 rounded-md bg-white px-1 text-field"
+                              : undefined
+                          }
+                        >
+                          {word}
+                        </span>{" "}
+                      </Fragment>
+                    ))
+                  : side.text}
+              </p>
+            </>
+          ) : side.pending ? (
+            <p className="flex items-center gap-3 text-2xl text-mint">
+              <ToneBars />
+              Translating…
+            </p>
+          ) : side.error ? null : (
+            <p className="text-3xl leading-snug text-white/65">
+              <span className="sr-only">
+                The {item.description} translation will show up here. For example,
+                “{SAMPLE_ENGLISH}” is{" "}
+              </span>
+              <span lang={item.htmlLang}>{copy.sample}</span>
+            </p>
+          )}
+          {side.error ? (
+            <div className="on-white mt-3 rounded-xl bg-white px-4 py-3">
+              <p role="alert" className="text-base text-alert">
+                {side.error}
+              </p>
+              {side.text ? null : (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  aria-label={`Try ${item.label} again`}
+                  className="mt-2 h-11 rounded-full bg-mist px-5 font-semibold text-field hover:bg-mint"
+                >
+                  Try again
+                </button>
+              )}
+            </div>
           ) : null}
-          {clip?.shareable ? (
-            <PaneAction
-              label={`Share ${item.label} audio`}
-              title="Open the share sheet to attach this MP3"
-              onClick={onShare}
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          {sounding ? (
+            <button
+              type="button"
+              onClick={onStop}
+              aria-label={`Stop ${item.label}`}
+              className="inline-flex h-12 min-w-28 items-center justify-center gap-2 rounded-full bg-white px-5 font-semibold text-field hover:bg-mint"
             >
-              <ShareIcon />
+              {preparing ? <ToneBars /> : <StopIcon />}
+              Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onSpeak}
+              disabled={!side.text || !canPlay}
+              aria-label={`Speak ${item.label}`}
+              className="inline-flex h-12 min-w-28 items-center justify-center gap-2 rounded-full bg-white px-5 font-semibold text-field hover:bg-mint disabled:cursor-not-allowed disabled:bg-white/25 disabled:text-white"
+            >
+              <DrumIcon />
+              Speak
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onLearn}
+            disabled={!side.text || !canPlay}
+            aria-expanded={learnOpen}
+            aria-label={`Learn ${item.label} pronunciation`}
+            title="Practise: play the recording with controls, or hear it word by word"
+            className={`inline-flex h-12 items-center gap-2 rounded-full border-2 border-white px-5 font-semibold disabled:cursor-not-allowed disabled:border-white/40 ${
+              learnOpen ? "bg-white text-field" : "hover:bg-white/15"
+            }`}
+          >
+            <LearnIcon />
+            Learn
+          </button>
+          {/* Their own line where the buttons are pinned to the bottom, so a new
+              icon does not make Speak jump. */}
+          <span className="flex items-center @2xl:-ml-3 @2xl:basis-full">
+            <PaneAction
+              label={`Replay ${item.label}`}
+              title="Replay"
+              onClick={onReplay}
+              disabled={
+                !side.text || !(clip || canPlay) || preparing
+              }
+            >
+              <ReplayIcon />
             </PaneAction>
-          ) : null}
-        </span>
+            <PaneAction
+              label={side.copied ? `${item.label} copied` : `Copy ${item.label}`}
+              title={side.copied ? "Copied" : "Copy"}
+              onClick={onCopy}
+              disabled={!side.text}
+            >
+              {side.copied ? <CheckIcon /> : <CopyIcon />}
+            </PaneAction>
+            {clip ? (
+              <PaneAction
+                label={`Download ${item.label} audio`}
+                title="Download an MP3 you can attach in WhatsApp or Messages"
+                onClick={onDownload}
+              >
+                <DownloadIcon />
+              </PaneAction>
+            ) : null}
+            {clip?.shareable ? (
+              <PaneAction
+                label={`Share ${item.label} audio`}
+                title="Open the share sheet to attach this MP3"
+                onClick={onShare}
+              >
+                <ShareIcon />
+              </PaneAction>
+            ) : null}
+          </span>
+        </div>
+
       </div>
 
-      {learnOpen ? (
-        <LearnPlayer
-          url={clip?.url ?? null}
-          getSpeaker={getSpeaker}
-          onLoadClip={onLoadClip}
-          loop={loop}
-          onLoopChange={onLoopChange}
-          speed={speed}
-          onSpeedChange={onSpeedChange}
-          wordsActive={wordsActive}
-          onWords={onLearnWords}
-          onStop={onStop}
-        />
-      ) : null}
-
-      <div
-        aria-live="polite"
-        className="mt-3 flex flex-col gap-1 text-sm text-mint empty:hidden"
-      >
-        {side.voiceNote ? <p>{side.voiceNote}</p> : null}
-        {side.audioHint ? <p>{side.audioHint}</p> : null}
-        {clip ? <p>Download the MP3 to send it in WhatsApp or Messages.</p> : null}
-        {side.text && modelLabel ? (
-          <p>
-            Translated by {modelLabel}
-            {providerLabel ? ` via ${providerLabel}` : ""}
-          </p>
+      <div>
+        {learnOpen ? (
+          <LearnPlayer
+            url={clip?.url ?? null}
+            loading={preparing}
+            getSpeaker={getSpeaker}
+            onLoadClip={onLoadClip}
+            loop={loop}
+            onLoopChange={onLoopChange}
+            speed={speed}
+            onSpeedChange={onSpeedChange}
+            wordsActive={wordsActive}
+            onWords={onLearnWords}
+            onStop={onStop}
+          />
         ) : null}
+
+        <div
+          aria-live="polite"
+          className="mt-3 flex flex-col gap-1 text-sm text-mint empty:hidden"
+        >
+          {side.voiceNote ? (
+            <p>
+              {speaking
+                ? side.voiceNote
+                : side.voiceNote.replace(/^Speaking with /, "Spoken with ")}
+            </p>
+          ) : null}
+          {side.audioHint ? <p>{side.audioHint}</p> : null}
+          {clip ? <p>Download the MP3 to send it in WhatsApp or Messages.</p> : null}
+          {side.text && side.corrected ? <p>Your correction</p> : null}
+          {side.text && !side.corrected && modelLabel ? (
+            <p>
+              Translated by {modelLabel}
+              {providerLabel ? ` via ${providerLabel}` : ""}
+            </p>
+          ) : null}
+        </div>
       </div>
     </section>
   );
@@ -422,6 +449,7 @@ function formatClock(seconds: number): string {
  */
 function LearnPlayer({
   url,
+  loading,
   getSpeaker,
   onLoadClip,
   loop,
@@ -433,6 +461,7 @@ function LearnPlayer({
   onStop,
 }: {
   url: string | null;
+  loading: boolean;
   getSpeaker: () => HTMLAudioElement | null;
   onLoadClip: (url: string) => void;
   loop: boolean;
@@ -443,7 +472,12 @@ function LearnPlayer({
   onWords: () => void;
   onStop: () => void;
 }) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [, tick] = useReducer((count: number) => count + 1, 0);
+  // It opens under the buttons, which is often below the screen.
+  useEffect(() => {
+    rootRef.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   useEffect(() => {
     const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
@@ -467,7 +501,10 @@ function LearnPlayer({
   };
 
   return (
-    <div className="on-white mt-4 rounded-2xl bg-white p-4">
+    <div
+      ref={rootRef}
+      className="on-white mt-4 scroll-my-6 rounded-2xl bg-white p-4"
+    >
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -548,8 +585,9 @@ function LearnPlayer({
 
       {url ? null : (
         <p className="mt-3 text-sm text-soft">
-          Press Speak once to load the recording here. Word by word works right
-          away.
+          {loading
+            ? "Loading the recording…"
+            : "No recording is loaded. Press Speak to try again."}
         </p>
       )}
     </div>

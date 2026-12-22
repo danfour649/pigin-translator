@@ -14,12 +14,12 @@ Translation runs on the server. Microphone audio never goes to Pigin. Listening 
 
 The page is laid out as the Nigerian flag. English goes in the white band, and Naijá and Yorùbá come back in the green bands on either side. On a phone the bands stack, English first.
 
-- **Eagle** (`lib/eagle.ts`, `components/brand.tsx`): an original mark in the spirit of the Super Eagles, not the NFF crest. The wings are sound waves and the body is a dùndún, the talking drum. `app/icon.svg` and `app/apple-icon.png` use a heavier three-feather cut for small sizes.
+- **Eagle** (`lib/eagle.ts`, `components/brand.tsx`): an original mark in the spirit of the Super Eagles, not the NFF crest. The wings are sound waves and the body is a dùndún, the talking drum. `app/icon.svg`, `app/apple-icon.png` and the home screen icons in `public/` use a heavier three-feather cut for small sizes.
 - **Cloth** (`public/adire.svg`): an adire-inspired repeat, used as a CSS mask through the `.adire` class so it takes any colour.
 - **Type**: Ojuju for display and Radio Canada for text. Both stack a dot below and a tone mark on one letter (ẹ́, ọ̀). Many fonts do not, so check a line of Yorùbá before changing either.
 - **Colour**: tokens are at the top of `app/globals.css`.
 
-The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in.
+The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in. Side by side, the bands share two grid rows (`.flag-rows` in `app/globals.css`), which keeps Translate on the first screen whatever opens under a translation.
 
 ## Run locally
 
@@ -147,9 +147,9 @@ npm run lint   # eslint
 { "text": "Good morning", "language": "naija", "model": "openai/gpt-5.4" }
 ```
 
-`language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, so both translations appear together. A gateway rejection is returned as `error` and shown on the page.
+`language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, and shows each translation as soon as it arrives. A gateway rejection is returned as `error` and shown in that language’s band, with a button to try that language again.
 
-Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh and are not included in the translation request or the model prompt.
+Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh, and saving one sends nothing. Opening one puts its text back in the bands, corrected if there is a correction. From there Speak sends it to the voice provider, and Try again sends the English to the translation model when a language was missing.
 
 ```json
 {

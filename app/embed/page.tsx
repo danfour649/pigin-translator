@@ -18,14 +18,16 @@ export const metadata: Metadata = {
 export default function EmbedPage() {
   return (
     <div className="@container flex-1 [--flag-top:2.5rem]">
-      <h1 className="sr-only">
-        Pigin Translator: English into Nigerian Pidgin (Naijá) and Yorùbá
-      </h1>
       <header className="flex items-center border-b border-line px-5 py-3 @2xl:px-8 @7xl:px-12">
         <Logo className="text-2xl" />
       </header>
-      <Translator />
-      <SpeechNotes />
+      <main>
+        <h1 className="sr-only">
+          Pigin Translator: English into Nigerian Pidgin (Naijá) and Yorùbá
+        </h1>
+        <Translator />
+        <SpeechNotes />
+      </main>
       <footer className="border-t border-line px-5 py-5 text-sm text-soft @2xl:px-8 @7xl:px-12">
         Pigin Translator by{" "}
         <a

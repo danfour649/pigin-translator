@@ -30,8 +30,9 @@ export function SpeechNotes() {
         <div>
           <h3 className="text-lg font-semibold text-ink">What you save</h3>
           <p className="mt-1.5">
-            Saved translations and corrections stay in this browser. Nothing you
-            save is sent to the translation model.
+            Saved translations and corrections stay in this browser. Saving one
+            sends nothing anywhere. If you open it and press Speak or Try again,
+            its text is sent the same way a new translation is.
           </p>
         </div>
       </div>

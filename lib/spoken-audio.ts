@@ -9,6 +9,9 @@ export const SPOKEN_AUDIO_MIME = "audio/mpeg";
 export const CLOUD_AUDIO_MISSING =
   "The cloud voice was not used, so there is no audio file to save.";
 
+export const CLOUD_AUDIO_LIMITED =
+  "The cloud voice has reached its limit for now, so there is no audio file to save. Try again later.";
+
 const MP3_TYPES = new Set(["audio/mpeg", "audio/mp3"]);
 
 export function spokenAudioFilename(language: "naija" | "yoruba"): string {

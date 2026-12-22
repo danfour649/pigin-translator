@@ -5,10 +5,7 @@ import { Translator } from "@/components/translator";
 
 export default function Home() {
   return (
-    <div className="@container relative flex-1 [--flag-top:8.5rem]">
-      <h1 className="sr-only">
-        Pigin: translate English into Nigerian Pidgin (Naijá) and Yorùbá
-      </h1>
+    <div className="@container relative flex-1 [--flag-top:clamp(6rem,15svh,8.5rem)]">
       {/*
        * On a wide screen the header sits on the flag: links on the green
        * bands, the eagle on the white one. Otherwise it is a plain white bar.
@@ -26,6 +23,9 @@ export default function Home() {
         </nav>
       </header>
       <main>
+        <h1 className="sr-only">
+          Pigin: translate English into Nigerian Pidgin (Naijá) and Yorùbá
+        </h1>
         <Translator />
         <Tones />
         <SpeechNotes />

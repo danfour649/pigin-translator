@@ -24,8 +24,34 @@ const EMPTY_CATALOG: CatalogItem[] = [];
 let cachedRaw: string | null | undefined;
 let cachedItems: CatalogItem[] = EMPTY_CATALOG;
 
-export function emptyCorrection(): Correction {
-  return { english: "", naija: "", yoruba: "", note: "" };
+/** What to show and speak for a saved item: the correction where there is one. */
+export function correctedText(item: CatalogItem) {
+  return {
+    english: item.correction?.english || item.english,
+    naija: item.correction?.naija || item.naija,
+    yoruba: item.correction?.yoruba || item.yoruba,
+  };
+}
+
+/** The correction form starts from the current text, so one mark is one edit. */
+export function correctionDraft(item: CatalogItem): Correction {
+  return { ...correctedText(item), note: item.correction?.note ?? "" };
+}
+
+/** Keep only what differs from the translation. Null when nothing does. */
+export function correctionFromDraft(
+  item: CatalogItem,
+  draft: Correction,
+): Correction | null {
+  const changed = (next: string, original: string) =>
+    next.trim() === original.trim() ? "" : next.trim();
+  const correction = {
+    english: changed(draft.english, item.english),
+    naija: changed(draft.naija, item.naija),
+    yoruba: changed(draft.yoruba, item.yoruba),
+    note: draft.note.trim(),
+  };
+  return Object.values(correction).some(Boolean) ? correction : null;
 }
 
 export function parseCatalog(raw: string | null): CatalogItem[] {
@@ -70,7 +96,30 @@ export function addCatalogItem(item: CatalogItem) {
   writeCatalog([item, ...getCatalogSnapshot()]);
 }
 
-export function updateCatalogCorrection(id: string, correction: Correction) {
+/** Put a removed item back where it was. */
+export function restoreCatalogItem(item: CatalogItem, index: number) {
+  const items = getCatalogSnapshot();
+  if (items.some((entry) => entry.id === item.id)) return;
+  writeCatalog([...items.slice(0, index), item, ...items.slice(index)]);
+}
+
+/** Fill in a language that failed when the item was saved and has since worked. */
+export function fillCatalogText(
+  id: string,
+  language: "naija" | "yoruba",
+  text: string,
+) {
+  writeCatalog(
+    getCatalogSnapshot().map((item) =>
+      item.id === id && !item[language] ? { ...item, [language]: text } : item,
+    ),
+  );
+}
+
+export function updateCatalogCorrection(
+  id: string,
+  correction: Correction | null,
+) {
   writeCatalog(
     getCatalogSnapshot().map((item) =>
       item.id === id ? { ...item, correction } : item,
