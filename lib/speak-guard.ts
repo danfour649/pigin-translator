@@ -24,7 +24,8 @@ export const PRODUCTION_SPEAK_HOSTS = [
 ] as const;
 
 export const SPEAK_LIMITS = {
-  burstRequests: 8,
+  // Word by word makes one request per word, so this covers a few sentences.
+  burstRequests: 30,
   burstWindowMs: 10 * 60 * 1000,
   visitorDailyRequests: 60,
   visitorDailyCharacters: 16_000,
