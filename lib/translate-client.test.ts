@@ -60,6 +60,18 @@ test("a failure of the model is worded in the language of the site", async () =>
   );
 });
 
+test("the daily limit is worded in the language of the site", async () => {
+  const outcome = await requestTranslation(
+    input,
+    answer(
+      Response.json({ error: "Enough.", reason: "limited" }, { status: 429 }),
+    ),
+  );
+  assert.ok(!outcome.ok);
+  assert.equal(outcome.message(en), en.failures.limited);
+  assert.equal(outcome.message(pcm), pcm.failures.limited);
+});
+
 test("a reason this page does not know yet falls back to the English", async () => {
   const outcome = await requestTranslation(
     input,

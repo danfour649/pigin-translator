@@ -16,11 +16,7 @@ import {
 import { clientAddress } from "@/lib/rate-limit";
 import { translationFailureLog } from "@/lib/safe-error";
 import type { TranslationFailure } from "@/lib/translate-client";
-import {
-  mayTranslate,
-  TRANSLATE_LIMITED,
-  translateCounterStore,
-} from "@/lib/translate-guard";
+import { mayTranslate, translateCounterStore } from "@/lib/translate-guard";
 import {
   DEFAULT_TRANSLATION_MODEL_ID,
   isTranslationModelId,
@@ -99,7 +95,9 @@ export async function POST(request: Request) {
     now: Date.now(),
     store: translateCounterStore(),
   });
-  if (!allowed) return errorResponse(429, TRANSLATE_LIMITED);
+  if (!allowed) {
+    return errorResponse(429, en.failures.limited, { reason: "limited" });
+  }
 
   try {
     const result = await generateText({

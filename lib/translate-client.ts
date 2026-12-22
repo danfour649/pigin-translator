@@ -7,13 +7,13 @@ export type TranslationOutcome =
 
 /**
  * How the route describes a failure. `error` is the whole explanation in
- * English. A failure of the model also comes in parts, so that the page can
- * say it in its own language.
+ * English. What a visitor can run into also comes with a reason, so that the
+ * page can say it in its own language.
  */
 export type TranslationFailure = {
   error: string;
-  reason?: "rejected" | "failed" | "empty";
-  /** The model's name as people know it. */
+  reason?: "rejected" | "failed" | "empty" | "limited";
+  /** The model's name as people know it, when it is what failed. */
   model?: string;
   /** What the provider said, always in its own words. */
   detail?: string;
@@ -70,6 +70,7 @@ function failureNotice({
   model,
   detail,
 }: Partial<TranslationFailure>): Notice {
+  if (reason === "limited") return (t) => t.failures.limited;
   if (model && (reason === "rejected" || reason === "failed" || reason === "empty")) {
     return (t) => {
       const lead = t.failures[reason](model);

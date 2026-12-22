@@ -144,6 +144,8 @@ export const pcm: Strings = {
     rejected: (model) => `AI Gateway no gree for ${model}.`,
     failed: (model) => `${model} no fit translate am.`,
     empty: (model) => `${model} bring empty translation.`,
+    limited:
+      "This network don reach the limit for translations today. Try am again tomorrow.",
   },
   saved: {
     title: "Translations wey you save",

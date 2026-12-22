@@ -147,6 +147,9 @@ export const en = {
     rejected: (model: string) => `${model} was rejected by the AI Gateway.`,
     failed: (model: string) => `${model} could not translate.`,
     empty: (model: string) => `${model} returned an empty translation.`,
+    // Visitors are told apart by address, which a household or an office shares.
+    limited:
+      "This internet connection has reached today’s limit for translations. Try again tomorrow.",
   },
   saved: {
     title: "Saved translations",

@@ -149,6 +149,8 @@ export const yo: Strings = {
     rejected: (model) => `AI Gateway kò gba ${model}.`,
     failed: (model) => `${model} kò lè túmọ̀ rẹ̀.`,
     empty: (model) => `${model} kò dá ìtumọ̀ kankan padà.`,
+    limited:
+      "Íńtánẹ́ẹ̀tì yìí ti dé ìwọ̀n ìtumọ̀ tí a lè ṣe lónìí. Tún gbìyànjú lọ́la.",
   },
   saved: {
     title: "Àwọn ìtumọ̀ tí o fi pamọ́",
