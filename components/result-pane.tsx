@@ -31,6 +31,7 @@ import {
   useId,
   useReducer,
   type ReactNode,
+  type Ref,
 } from "react";
 
 export type Side = {
@@ -82,6 +83,7 @@ export function phraseSize(length: number) {
 }
 
 export function ResultPane({
+  ref,
   language,
   status,
   side,
@@ -110,6 +112,7 @@ export function ResultPane({
   onDownload,
   onShare,
 }: {
+  ref?: Ref<HTMLElement>;
   language: LanguageId;
   status: "placeholder" | "pending" | "ready";
   side: Side;
@@ -154,6 +157,7 @@ export function ResultPane({
 
   return (
     <section
+      ref={ref}
       aria-labelledby={titleId}
       className={`on-green relative isolate flex flex-col overflow-hidden bg-field px-5 pt-8 pb-8 @2xl:px-8 @5xl:pt-(--flag-top) ${
         edge === "left" ? "@7xl:pr-10 @7xl:pl-24" : "@7xl:pr-24 @7xl:pl-10"

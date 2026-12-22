@@ -150,6 +150,8 @@ export function Translator() {
   );
 
   const flagRef = useRef<HTMLDivElement | null>(null);
+  /** The first green band: Naijá, with Yorùbá beside or below it. */
+  const resultsRef = useRef<HTMLElement | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const copyTimers = useRef<Record<string, number>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -304,6 +306,7 @@ export function Translator() {
     setActiveId(id);
     setLearnTarget(null);
     setPhase("translating");
+    requestAnimationFrame(showResults);
 
     const outcomes = await Promise.all(
       LANGUAGE_IDS.map(async (language) => {
@@ -361,6 +364,23 @@ export function Translator() {
       }),
     );
     setPhase("idle");
+  }
+
+  /**
+   * Where the bands stack, as on a phone, the translations land below the
+   * screen. Put away the keyboard and bring them up. Side by side, or when
+   * everything already fits, the page stays where it is.
+   */
+  function showResults() {
+    const flag = flagRef.current?.getBoundingClientRect();
+    const results = resultsRef.current;
+    if (!flag || !results) return;
+    const stacked = results.getBoundingClientRect().top > flag.top + 1;
+    if (!stacked || flag.bottom <= window.innerHeight) return;
+    if (document.activeElement instanceof HTMLTextAreaElement) {
+      document.activeElement.blur();
+    }
+    results.scrollIntoView({ block: "start" });
   }
 
   function toggleListening() {
@@ -954,6 +974,7 @@ export function Translator() {
     const entryId = active?.id ?? null;
     return (
       <ResultPane
+        ref={language === "naija" ? resultsRef : undefined}
         language={language}
         edge={edge}
         className={className}

@@ -57,7 +57,7 @@ function NavLink({ href, children }: { href: string; children: string }) {
   return (
     <a
       href={href}
-      className="underline-offset-8 hover:underline hover:decoration-2"
+      className="-mx-2 -my-3 px-2 py-3 underline-offset-8 hover:underline hover:decoration-2"
     >
       {children}
     </a>
