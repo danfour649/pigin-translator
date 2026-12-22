@@ -12,14 +12,22 @@ import {
   type CatalogItem,
   type Correction,
 } from "@/lib/catalog";
+import { useStrings } from "@/components/locale";
+import { LANGUAGES } from "@/lib/languages";
 import { insertLetter, YORUBA_LETTERS } from "@/lib/yoruba-letters";
 import { Fragment, useRef, useState, useSyncExternalStore } from "react";
+
+const NAIJA = LANGUAGES.naija.label;
+const YORUBA = LANGUAGES.yoruba.label;
 
 export function SavedCatalog({
   onOpen,
 }: {
   onOpen: (item: CatalogItem) => void;
 }) {
+  const strings = useStrings();
+  const t = strings.saved;
+  const english = strings.english.label;
   const items = useSyncExternalStore(
     subscribeCatalog,
     getCatalogSnapshot,
@@ -60,7 +68,7 @@ export function SavedCatalog({
       className="flex items-center gap-3 rounded-2xl bg-mist py-2 pr-2 pl-5"
     >
       <p role="status" className="min-w-0 flex-1 truncate text-base">
-        Removed “{removed.item.english}”
+        {t.removed(removed.item.english)}
       </p>
       <button
         type="button"
@@ -68,7 +76,7 @@ export function SavedCatalog({
         onClick={undoRemove}
         className="h-11 shrink-0 rounded-full bg-white px-5 text-sm font-semibold text-field hover:bg-mint"
       >
-        Undo
+        {t.undo}
       </button>
     </li>
   ) : null;
@@ -80,12 +88,10 @@ export function SavedCatalog({
       className="px-5 py-12 @2xl:px-8 @5xl:py-16 @7xl:px-12"
     >
       <h2 id="saved-translations" className="display text-4xl">
-        Saved translations
+        {t.title}
       </h2>
       <p className="mt-2 max-w-prose text-base text-soft">
-        {items.length === 0
-          ? "Nothing saved yet. Tap the bookmark beside Translate to keep a translation here."
-          : "These stay in this browser. Open one to hear it again or practise it."}
+        {items.length === 0 ? t.none : t.some}
       </p>
       {items.length === 0 && !removedNotice ? null : (
         <ul className="mt-6 flex flex-col gap-4">
@@ -98,22 +104,23 @@ export function SavedCatalog({
                   {/* Each one is a small flag, in the same order as the translator. */}
                   <div className="grid @5xl:grid-cols-3">
                     <SavedText
-                      label="English"
+                      label={english}
+                      lang="en"
                       text={item.english}
                       className="@5xl:order-2"
                     />
                     <SavedText
-                      label="Naijá"
+                      label={NAIJA}
                       lang="pcm"
                       text={item.naija}
-                      fallback="No Naijá text was saved."
+                      fallback={t.missing(NAIJA)}
                       className="bg-mist @5xl:order-1"
                     />
                     <SavedText
-                      label="Yorùbá"
+                      label={YORUBA}
                       lang="yo"
                       text={item.yoruba}
-                      fallback="No Yorùbá text was saved."
+                      fallback={t.missing(YORUBA)}
                       className="border-t border-line bg-mist @5xl:order-3 @5xl:border-t-0"
                     />
                   </div>
@@ -121,21 +128,22 @@ export function SavedCatalog({
                   {item.correction && !editing ? (
                     <dl className="grid gap-x-6 gap-y-1 border-t border-line px-5 py-4 text-base @2xl:grid-cols-[auto_1fr]">
                       <CorrectionLine
-                        label="Corrected English"
+                        label={t.corrected(english)}
+                        lang="en"
                         text={item.correction.english}
                       />
                       <CorrectionLine
-                        label="Corrected Naijá"
+                        label={t.corrected(NAIJA)}
                         lang="pcm"
                         text={item.correction.naija}
                       />
                       <CorrectionLine
-                        label="Corrected Yorùbá"
+                        label={t.corrected(YORUBA)}
                         lang="yo"
                         text={item.correction.yoruba}
                       />
                       <CorrectionLine
-                        label="What was wrong"
+                        label={t.wrong}
                         text={item.correction.note}
                       />
                     </dl>
@@ -152,7 +160,8 @@ export function SavedCatalog({
                       <div className="grid gap-4 @2xl:grid-cols-2">
                         <CorrectionField
                           id={`${item.id}-english`}
-                          label="Corrected English"
+                          label={t.corrected(english)}
+                          lang="en"
                           value={draft.english}
                           onChange={(english) =>
                             setDraft({ ...draft, english })
@@ -160,7 +169,7 @@ export function SavedCatalog({
                         />
                         <CorrectionField
                           id={`${item.id}-naija`}
-                          label="Corrected Naijá"
+                          label={t.corrected(NAIJA)}
                           lang="pcm"
                           value={draft.naija}
                           onChange={(naija) =>
@@ -169,7 +178,7 @@ export function SavedCatalog({
                         />
                         <CorrectionField
                           id={`${item.id}-yoruba`}
-                          label="Corrected Yorùbá"
+                          label={t.corrected(YORUBA)}
                           lang="yo"
                           letters
                           value={draft.yoruba}
@@ -179,7 +188,7 @@ export function SavedCatalog({
                         />
                         <CorrectionField
                           id={`${item.id}-note`}
-                          label="What was wrong"
+                          label={t.wrong}
                           value={draft.note}
                           onChange={(note) =>
                             setDraft({ ...draft, note })
@@ -191,14 +200,14 @@ export function SavedCatalog({
                           type="submit"
                           className="h-11 rounded-full bg-flag px-5 text-sm font-semibold text-white hover:bg-forest"
                         >
-                          Save correction
+                          {t.saveCorrection}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
                           className="h-11 rounded-full bg-mist px-5 text-sm font-semibold hover:bg-mint"
                         >
-                          Cancel
+                          {t.cancel}
                         </button>
                       </div>
                     </form>
@@ -209,21 +218,21 @@ export function SavedCatalog({
                         onClick={() => onOpen(item)}
                         className="h-11 rounded-full px-3 text-sm font-semibold text-field hover:bg-mist"
                       >
-                        Open and listen
+                        {t.open}
                       </button>
                       <button
                         type="button"
                         onClick={() => openCorrection(item)}
                         className="h-11 rounded-full px-3 text-sm font-semibold text-field hover:bg-mist"
                       >
-                        {item.correction ? "Edit correction" : "Add a correction"}
+                        {item.correction ? t.edit : t.add}
                       </button>
                       <button
                         type="button"
                         onClick={() => remove(item, index)}
                         className="h-11 rounded-full px-3 text-sm font-semibold text-field hover:bg-mist"
                       >
-                        Remove
+                        {t.remove}
                       </button>
                       <p className="ml-auto px-2 text-sm text-soft">
                         {item.modelLabel}
@@ -307,6 +316,7 @@ function CorrectionField({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { saved: t } = useStrings();
   const field = useRef<HTMLTextAreaElement | null>(null);
 
   function insert(letter: string) {
@@ -342,15 +352,15 @@ function CorrectionField({
       {letters ? (
         <div
           role="group"
-          aria-label="Yorùbá letters and tone marks"
+          aria-label={t.letters}
           className="mt-2 flex gap-1.5"
         >
           {YORUBA_LETTERS.map((letter) => (
             <button
-              key={letter.name}
+              key={letter.id}
               type="button"
-              aria-label={letter.name}
-              title={letter.name}
+              aria-label={t.letterNames[letter.id]}
+              title={t.letterNames[letter.id]}
               // Keep the caret where it is in the text.
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => insert(letter.insert)}

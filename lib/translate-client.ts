@@ -1,13 +1,26 @@
+import type { Notice } from "./i18n/en.ts";
 import type { LanguageId } from "./languages.ts";
 
 export type TranslationOutcome =
   | { ok: true; text: string; provider: string | null; model: string }
-  | { ok: false; message: string };
+  | { ok: false; message: Notice };
 
-export const TRANSLATE_OFFLINE =
-  "Pigin could not be reached. Check your connection, then try again.";
-export const TRANSLATE_NO_ANSWER =
-  "The translation did not come back. Try again.";
+/**
+ * How the route describes a failure. `error` is the whole explanation in
+ * English. A failure of the model also comes in parts, so that the page can
+ * say it in its own language.
+ */
+export type TranslationFailure = {
+  error: string;
+  reason?: "rejected" | "failed" | "empty";
+  /** The model's name as people know it. */
+  model?: string;
+  /** What the provider said, always in its own words. */
+  detail?: string;
+};
+
+export const TRANSLATE_OFFLINE: Notice = (t) => t.failures.offline;
+export const TRANSLATE_NO_ANSWER: Notice = (t) => t.failures.noAnswer;
 
 /**
  * Ask for one language. The route explains its own failures in JSON, so
@@ -33,8 +46,7 @@ export async function requestTranslation(
     translation?: string;
     provider?: string;
     model?: string;
-    error?: string;
-  };
+  } & Partial<TranslationFailure>;
   try {
     data = ((await response.json()) ?? {}) as typeof data;
   } catch {
@@ -42,7 +54,7 @@ export async function requestTranslation(
   }
 
   if (!response.ok || !data.translation) {
-    return { ok: false, message: data.error || TRANSLATE_NO_ANSWER };
+    return { ok: false, message: failureNotice(data) };
   }
   return {
     ok: true,
@@ -50,4 +62,19 @@ export async function requestTranslation(
     provider: data.provider ?? null,
     model: data.model ?? input.model,
   };
+}
+
+function failureNotice({
+  error,
+  reason,
+  model,
+  detail,
+}: Partial<TranslationFailure>): Notice {
+  if (model && (reason === "rejected" || reason === "failed" || reason === "empty")) {
+    return (t) => {
+      const lead = t.failures[reason](model);
+      return detail ? `${lead} ${detail}` : lead;
+    };
+  }
+  return error ? () => error : TRANSLATE_NO_ANSWER;
 }

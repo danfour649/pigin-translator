@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { en, type Notice } from "./i18n/en.ts";
+import { yo } from "./i18n/yo.ts";
 import { CLOUD_AUDIO_MISSING } from "./spoken-audio.ts";
 import {
   BROWSER_PLAYBACK_FAILED,
@@ -12,8 +14,11 @@ import {
   replayClip,
   setAudioSessionType,
   silentUnlockSrc,
+  voiceCredit,
   waitingToSpeakCard,
 } from "./speak-playback.ts";
+
+const english = (notice: Notice | null) => notice?.(en) ?? "";
 
 test("the card claims a cloud voice only after playback has started", () => {
   const speaking = cloudSpeakCard({
@@ -23,7 +28,10 @@ test("the card claims a cloud voice only after playback has started", () => {
     voiceName: "en-NG-EzinneNeural",
   });
   assert.equal(speaking.speaking, true);
-  assert.equal(speaking.voiceNote, "Speaking with Azure en-NG-EzinneNeural.");
+  assert.equal(
+    speaking.voiceNote?.(en, true),
+    "Speaking with Azure en-NG-EzinneNeural.",
+  );
   assert.equal(speaking.error, null);
   assert.equal(speaking.audioHint, null);
   assert.equal(speaking.offerFile, true);
@@ -35,7 +43,7 @@ test("the card claims a cloud voice only after playback has started", () => {
     providerLabel: "Spitch",
     voiceName: "sade",
   });
-  assert.equal(spitch.voiceNote, "Speaking with Spitch sade.");
+  assert.equal(spitch.voiceNote?.(en, true), "Speaking with Spitch sade.");
   assert.equal(spitch.offerFile, true);
 });
 
@@ -51,11 +59,11 @@ test("a cloud MP3 that never starts is not described as speaking", () => {
   assert.equal(card.error, PLAYBACK_DID_NOT_START);
   assert.equal(card.offerFile, true);
   assert.equal(card.useBrowserVoice, false);
-  assert.doesNotMatch(card.error ?? "", /speaking with/i);
-  assert.doesNotMatch(card.error ?? "", /browser/i);
-  assert.doesNotMatch(card.error ?? "", /azure|spitch/i);
-  assert.match(card.error ?? "", /did not start playing/i);
-  assert.match(card.error ?? "", /download/i);
+  assert.doesNotMatch(english(card.error), /speaking with/i);
+  assert.doesNotMatch(english(card.error), /browser/i);
+  assert.doesNotMatch(english(card.error), /azure|spitch/i);
+  assert.match(english(card.error), /did not start playing/i);
+  assert.match(english(card.error), /download/i);
 });
 
 test("without a cloud MP3 the file stays hidden and the browser may try", () => {
@@ -69,8 +77,8 @@ test("without a cloud MP3 the file stays hidden and the browser may try", () => 
   assert.equal(card.voiceNote, null);
   assert.equal(card.offerFile, false);
   assert.equal(card.useBrowserVoice, true);
-  assert.equal(card.audioHint, CLOUD_AUDIO_MISSING);
-  assert.match(card.audioHint ?? "", /cloud voice was not used/i);
+  assert.equal(english(card.audioHint), english(CLOUD_AUDIO_MISSING));
+  assert.match(english(card.audioHint), /cloud voice was not used/i);
 });
 
 test("waiting for audio does not claim that a voice is speaking", () => {
@@ -80,7 +88,7 @@ test("waiting for audio does not claim that a voice is speaking", () => {
   assert.equal(card.offerFile, false);
   assert.equal(card.useBrowserVoice, false);
   assert.equal(card.audioHint, SPEAK_WAITING);
-  assert.doesNotMatch(card.audioHint ?? "", /speaking with/i);
+  assert.doesNotMatch(english(card.audioHint), /speaking with/i);
 });
 
 test("playback has started only when the element is actually outputting", () => {
@@ -120,12 +128,12 @@ test("the playback session is requested, and a refusal does not throw", () => {
 });
 
 test("browser speech is claimed only after it starts", () => {
-  const note = "Speaking with Samantha.";
+  const note = voiceCredit("Samantha");
   const waiting = browserSpeechCard("timeout", note);
   assert.equal(waiting.speaking, false);
   assert.equal(waiting.voiceNote, null);
   assert.equal(waiting.error, BROWSER_PLAYBACK_FAILED);
-  assert.doesNotMatch(waiting.error ?? "", /speaking with/i);
+  assert.doesNotMatch(english(waiting.error), /speaking with/i);
 
   const started = browserSpeechCard("start", note);
   assert.equal(started.speaking, true);
@@ -140,6 +148,14 @@ test("browser speech is claimed only after it starts", () => {
   assert.equal(failed.speaking, false);
   assert.equal(failed.voiceNote, null);
   assert.equal(failed.error, BROWSER_PLAYBACK_FAILED);
+});
+
+test("a note about the voice follows the playback and the site language", () => {
+  const note = voiceCredit("Spitch sade");
+  assert.equal(note(en, true), "Speaking with Spitch sade.");
+  assert.equal(note(en), "Spoken with Spitch sade.");
+  assert.equal(note(yo, true), yo.voice.speaking("Spitch sade"));
+  assert.notEqual(note(yo), note(en));
 });
 
 test("replay plays a saved clip without asking the provider again", async () => {

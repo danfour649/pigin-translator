@@ -26,6 +26,7 @@ import {
 } from "@/lib/translation-models";
 import { Adire } from "@/components/brand";
 import { BookmarkIcon, MicIcon, ToneBars } from "@/components/icons";
+import { useStrings } from "@/components/locale";
 import {
   phraseSize,
   ResultPane,
@@ -35,6 +36,7 @@ import {
   type Side,
 } from "@/components/result-pane";
 import { SavedCatalog } from "@/components/saved-catalog";
+import type { Strings } from "@/lib/i18n";
 import {
   chooseVoice,
   createRecognition,
@@ -105,13 +107,6 @@ type CloudFetch = { clip: SavedCloudAudio | null; limited: boolean };
 
 const NO_CLIP: CloudFetch = { clip: null, limited: false };
 
-const WORDS_LIMITED =
-  "Word by word stopped: the cloud voice has reached its limit for now. Try again later.";
-const WORDS_SILENT =
-  "Word by word stopped: your browser did not play the sound. Try again.";
-const WORDS_UNAVAILABLE =
-  "Word by word needs the cloud voice, and it did not answer. Try again.";
-
 type CloudAudioMap = Record<string, Partial<Record<LanguageId, SavedCloudAudio>>>;
 
 const EMPTY_SIDES: Record<LanguageId, Side> = {
@@ -120,6 +115,7 @@ const EMPTY_SIDES: Record<LanguageId, Side> = {
 };
 
 export function Translator() {
+  const t = useStrings();
   const [text, setText] = useState("");
   const [modelId, setModelId] = useState<TranslationModelId>(
     DEFAULT_TRANSLATION_MODEL_ID,
@@ -129,6 +125,7 @@ export function Translator() {
   const [interim, setInterim] = useState("");
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  /** What stopped the microphone: a speech recognition error, or "in-use". */
   const [inputError, setInputError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
@@ -413,7 +410,7 @@ export function Translator() {
       },
       onError: (event) => {
         if (event.error === "aborted" || event.error === "no-speech") return;
-        setInputError(recognitionErrorMessage(event.error));
+        setInputError(event.error);
         setPhase("idle");
       },
       onEnd: () => {
@@ -426,7 +423,7 @@ export function Translator() {
       recognition.start();
       setPhase("listening");
     } catch {
-      setInputError("The microphone is already in use. Stop it, then try again.");
+      setInputError("in-use");
     }
   }
 
@@ -481,7 +478,7 @@ export function Translator() {
       corrected: Boolean(item.correction?.[language]),
       error: shown[language]
         ? null
-        : `No ${LANGUAGES[language].label} text was saved.`,
+        : (words) => words.saved.missing(LANGUAGES[language].label),
     });
     const entry: HistoryEntry = {
       id: crypto.randomUUID(),
@@ -978,7 +975,10 @@ export function Translator() {
           }
           if (!clip) {
             updateEntry(entryId, language, {
-              error: limited ? WORDS_LIMITED : WORDS_UNAVAILABLE,
+              error: (words) =>
+                limited
+                  ? words.learn.wordsLimited
+                  : words.learn.wordsUnavailable,
             });
             return;
           }
@@ -988,7 +988,9 @@ export function Translator() {
           URL.revokeObjectURL(clip.url);
           if (cancelled()) return;
           if (!played) {
-            updateEntry(entryId, language, { error: WORDS_SILENT });
+            updateEntry(entryId, language, {
+              error: (words) => words.learn.wordsSilent,
+            });
             return;
           }
           if (index < words.length - 1 || learnLoopRef.current) {
@@ -1024,7 +1026,7 @@ export function Translator() {
     if (!value) return;
     if (!(await copyText(value))) {
       updateEntry(entryId, language, {
-        error: "Copying was blocked by the browser.",
+        error: (words) => words.result.copyBlocked,
       });
       return;
     }
@@ -1116,7 +1118,7 @@ export function Translator() {
       >
         <section
           aria-labelledby="english-title"
-          className="on-white bg-white px-5 pt-6 pb-8 @2xl:col-span-2 @2xl:px-8 @5xl:order-2 @5xl:col-span-1 @5xl:row-span-2 @5xl:grid @5xl:grid-cols-1 @5xl:grid-rows-subgrid @5xl:pt-(--flag-top) @7xl:px-10"
+          className="on-white bg-white px-5 pt-4 pb-8 @2xl:col-span-2 @2xl:px-8 @5xl:order-2 @5xl:col-span-1 @5xl:row-span-2 @5xl:grid @5xl:grid-cols-1 @5xl:grid-rows-subgrid @5xl:pt-(--flag-top) @7xl:px-10"
         >
           {/*
            * This band keeps to the first screen even when a translation runs
@@ -1125,24 +1127,25 @@ export function Translator() {
            */}
           <div className="flex flex-col @5xl:min-h-[calc(var(--band-h)-var(--flag-top))] @5xl:self-start @5xl:pb-13">
             <h2 id="english-title" className="display pane-title">
-              <span className="@5xl:block">Say it in</span>{" "}
-              <span className="@5xl:block">English.</span>
+              <span className="@5xl:block">{t.english.title[0]}</span>{" "}
+              <span className="@5xl:block">{t.english.title[1]}</span>
             </h2>
             <p aria-live="polite" className="mt-2 text-base text-soft">
               {listening
-                ? interim || "Listening for English…"
+                ? interim || t.english.listening
                 : canListen
-                  ? "Type it, or tap the microphone"
-                  : "Type it here"}
+                  ? t.english.hint
+                  : t.english.hintNoMicrophone}
             </p>
 
             <div className="mt-6 flex flex-1 flex-col @5xl:mt-8">
               <label htmlFor="english" className="sr-only">
-                English
+                {t.english.label}
               </label>
               <textarea
                 ref={inputRef}
                 id="english"
+                lang="en"
                 value={text}
                 maxLength={MAX_SOURCE_LENGTH}
                 rows={3}
@@ -1163,11 +1166,9 @@ export function Translator() {
                     onClick={clearText}
                     className="-ml-3 h-11 rounded-full px-3 font-semibold text-field hover:bg-mist"
                   >
-                    Clear
+                    {t.english.clear}
                   </button>
-                  <p className="pointer-coarse:hidden">
-                    Ctrl or ⌘ + Enter to translate
-                  </p>
+                  <p className="pointer-coarse:hidden">{t.english.shortcut}</p>
                   <p className="ml-auto tabular-nums">
                     {text.length}/{MAX_SOURCE_LENGTH}
                   </p>
@@ -1175,13 +1176,14 @@ export function Translator() {
               ) : (
                 <div
                   role="group"
-                  aria-label="Example phrases"
+                  aria-label={t.english.examples}
                   className="mt-3 flex flex-wrap gap-2"
                 >
                   {EXAMPLE_PHRASES.map((phrase) => (
                     <button
                       key={phrase}
                       type="button"
+                      lang="en"
                       onClick={() => setText(phrase)}
                       className="min-h-10 rounded-full bg-mist px-3 py-2 text-left text-sm hover:bg-mint @5xl:short:nth-[n+3]:hidden"
                     >
@@ -1198,12 +1200,10 @@ export function Translator() {
                 onClick={toggleListening}
                 disabled={!canListen || translating}
                 aria-pressed={listening}
-                aria-label={listening ? "Stop microphone" : "Start microphone"}
-                title={
-                  canListen
-                    ? "Say it in English"
-                    : "This browser cannot use the microphone"
+                aria-label={
+                  listening ? t.english.stopMicrophone : t.english.startMicrophone
                 }
+                title={canListen ? t.english.sayIt : t.english.noMicrophone}
                 className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40 ${
                   listening
                     ? "listening bg-flag text-white"
@@ -1220,33 +1220,32 @@ export function Translator() {
                 className="flex h-14 flex-1 items-center justify-center gap-3 rounded-full bg-flag px-6 text-lg font-semibold text-white hover:bg-forest disabled:cursor-not-allowed disabled:bg-mist disabled:text-soft aria-disabled:cursor-progress aria-disabled:hover:bg-flag"
               >
                 {translating ? <ToneBars /> : null}
-                {translating ? "Translating…" : "Translate"}
+                {translating ? t.english.translating : t.english.translate}
               </button>
               <button
                 type="button"
                 onClick={saveActive}
                 disabled={!canSave}
                 aria-disabled={activeSaved || undefined}
-                aria-label={
-                  activeSaved ? "Translation saved" : "Save this translation"
-                }
-                title={activeSaved ? "Saved in this browser" : "Save"}
+                aria-label={activeSaved ? t.save.savedThis : t.save.saveThis}
+                title={activeSaved ? t.save.savedHere : t.save.save}
                 className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-mist text-flag hover:bg-mint disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <BookmarkIcon className="h-6 w-6" filled={activeSaved} />
               </button>
             </div>
             <p role="status" className="sr-only">
-              {activeSaved ? "Saved in this browser." : ""}
+              {activeSaved ? t.save.savedHere : ""}
             </p>
           </div>
 
           <div>
             {inputError ? (
               <p role="alert" className="mt-3 text-base text-alert">
-                {inputError}
+                {microphoneError(t, inputError)}
               </p>
             ) : null}
+            {/* For whoever runs the site, so it is only in English. */}
             {ready && !ready.ready ? (
               <p className="mt-3 text-sm text-alert">
                 The server has no translation credential yet. On Vercel, enable AI
@@ -1271,7 +1270,7 @@ export function Translator() {
               onClick={startOver}
               className="h-12 flex-1 rounded-full bg-white px-5 font-semibold text-field hover:bg-mint"
             >
-              New phrase
+              {t.english.newPhrase}
             </button>
             <button
               type="button"
@@ -1281,7 +1280,7 @@ export function Translator() {
               className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full border-2 border-white px-5 font-semibold hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <BookmarkIcon filled={activeSaved} />
-              {activeSaved ? "Saved" : "Save"}
+              {activeSaved ? t.save.saved : t.save.save}
             </button>
           </div>
         ) : null}
@@ -1292,7 +1291,7 @@ export function Translator() {
 
       <div className="flex flex-wrap items-start justify-between gap-x-12 gap-y-6 border-b border-line px-5 py-6 @2xl:px-8 @7xl:px-12">
         <fieldset className="min-w-0">
-          <legend className="text-sm font-semibold">Translation model</legend>
+          <legend className="text-sm font-semibold">{t.models.legend}</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {TRANSLATION_MODELS.map((model) => (
               <label
@@ -1312,7 +1311,7 @@ export function Translator() {
             ))}
           </div>
           <p className="mt-2 text-sm text-soft">
-            {translationModelById(modelId).note}{" "}
+            {t.models.notes[modelId]}{" "}
             <span className="font-mono text-xs">{modelId}</span>
           </p>
         </fieldset>
@@ -1325,7 +1324,7 @@ export function Translator() {
           className="border-b border-line px-5 py-10 @2xl:px-8 @7xl:px-12"
         >
           <h2 id="session-title" className="display text-3xl">
-            This session
+            {t.session}
           </h2>
           <ol className="mt-4 divide-y divide-line">
             {history.map((entry) => (
@@ -1336,15 +1335,21 @@ export function Translator() {
                   aria-current={entry.id === activeId ? "true" : undefined}
                   className="grid w-full gap-x-8 gap-y-1 rounded-xl px-3 py-3.5 text-left hover:bg-mist aria-[current]:bg-mist @2xl:grid-cols-3"
                 >
-                  <span className="truncate font-semibold">
+                  <span lang="en" className="truncate font-semibold">
                     {oneLine(entry.english)}
                   </span>
-                  <span lang="pcm" className="truncate text-soft">
-                    {sidePreview(entry.sides.naija)}
-                  </span>
-                  <span lang="yo" className="truncate text-soft">
-                    {sidePreview(entry.sides.yoruba)}
-                  </span>
+                  {LANGUAGE_IDS.map((language) => {
+                    const { text: translated } = entry.sides[language];
+                    return (
+                      <span
+                        key={language}
+                        lang={translated ? LANGUAGES[language].htmlLang : undefined}
+                        className="truncate text-soft"
+                      >
+                        {sidePreview(t, entry.sides[language])}
+                      </span>
+                    );
+                  })}
                 </button>
               </li>
             ))}
@@ -1396,10 +1401,10 @@ function oneLine(value: string) {
   return value.replace(/\s+/g, " ").trim();
 }
 
-function sidePreview(side: Side) {
+function sidePreview(t: Strings, side: Side) {
   if (side.text) return oneLine(side.text);
-  if (side.pending) return "Translating…";
-  return side.error ? oneLine(side.error) : "…";
+  if (side.pending) return t.english.translating;
+  return side.error ? oneLine(side.error(t)) : "…";
 }
 
 function haltPlayback(audioRef: { current: HTMLAudioElement | null }) {
@@ -1432,20 +1437,7 @@ function joinTranscript(current: string, transcript: string) {
   return `${current}${spacer}${next}`;
 }
 
-function recognitionErrorMessage(code: string) {
-  switch (code) {
-    case "service-not-allowed":
-      // iPhone web apps opened from the home screen get this one.
-      return "Speech recognition is not available here. If you opened Pigin from your home screen, open it in the browser instead.";
-    case "not-allowed":
-      return "Microphone permission was blocked. Allow it in the browser, then try again.";
-    case "audio-capture":
-      return "No microphone was found.";
-    case "network":
-      return "This browser’s speech recognition needs a network connection.";
-    case "language-not-supported":
-      return "This browser cannot recognize English speech.";
-    default:
-      return "Speech recognition stopped unexpectedly.";
-  }
+function microphoneError({ microphoneErrors }: Strings, code: string) {
+  const known: Record<string, string> = microphoneErrors;
+  return known[code] ?? microphoneErrors.other;
 }

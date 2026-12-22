@@ -53,13 +53,25 @@ export function choiceForTranslationModel(
   };
 }
 
-export function describeModelFailure(label: string, error: unknown): string {
-  const detail = safeDetail(error);
+/** Why a model failed, in parts, for a page that words it itself. */
+export function modelFailure(error: unknown): {
+  reason: "rejected" | "failed";
+  detail: string;
+} {
   const rejected =
     isCredentialError(error) || isRetryableModelChoiceError(error);
-  const lead = rejected
-    ? `${label} was rejected by the AI Gateway.`
-    : `${label} could not translate.`;
+  return {
+    reason: rejected ? "rejected" : "failed",
+    detail: safeDetail(error),
+  };
+}
+
+export function describeModelFailure(label: string, error: unknown): string {
+  const { reason, detail } = modelFailure(error);
+  const lead =
+    reason === "rejected"
+      ? `${label} was rejected by the AI Gateway.`
+      : `${label} could not translate.`;
   return detail ? `${lead} ${detail}` : lead;
 }
 

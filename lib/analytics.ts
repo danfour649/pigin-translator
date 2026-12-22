@@ -1,9 +1,10 @@
 import type { BeforeSendEvent } from "@vercel/analytics/next";
 
-const HOME_PATH = "/";
+/** The home page in each language. */
+const HOME_PATHS = ["/", "/pcm", "/yo"];
 
 /**
- * Keep page views of `/` and nothing else.
+ * Keep page views of the home page and nothing else.
  *
  * The Web Analytics script reports `location.href`, so a query or hash would
  * be stored with the page view. It also sends a route (`dp`) that
@@ -26,7 +27,7 @@ export function pageViewBeforeSend(
   }
 
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (url.pathname !== HOME_PATH) return null;
+  if (!HOME_PATHS.includes(url.pathname)) return null;
 
   for (const value of url.searchParams.values()) {
     if (value.length === 0) return null;

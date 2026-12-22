@@ -2,13 +2,11 @@ export const LANGUAGES = {
   naija: {
     id: "naija",
     label: "Naijá",
-    description: "Nigerian Pidgin",
     htmlLang: "pcm",
   },
   yoruba: {
     id: "yoruba",
     label: "Yorùbá",
-    description: "Yorùbá",
     htmlLang: "yo",
   },
 } as const;

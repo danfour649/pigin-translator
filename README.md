@@ -1,6 +1,6 @@
 # Pigin
 
-Pigin translates English into Nigerian Pidgin (Naijá) and Yorùbá at the same time. Type or dictate the English once, then play either result. There is no language switch.
+Pigin translates English into Nigerian Pidgin (Naijá) and Yorùbá at the same time. Type or dictate the English once, then play either result. The site itself can be read in English, Naijá or Yorùbá.
 
 Translation runs on the server. Microphone audio never goes to Pigin. Listening and speaking use the browser Web Speech API.
 
@@ -20,6 +20,17 @@ The page is laid out as the Nigerian flag. English goes in the white band, and N
 - **Colour**: tokens are at the top of `app/globals.css`.
 
 The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in. A site that embeds it needs `allow="microphone"` on the frame for visitors to speak their English. Side by side, the bands share two grid rows (`.flag-rows` in `app/globals.css`), which keeps Translate on the first screen whatever opens under a translation.
+
+## Site language
+
+The menu in the header sets the language the site is read in. It does not change what is translated.
+
+- **Text** is in `lib/i18n`: `en.ts`, `pcm.ts` (Naijá) and `yo.ts` (Yorùbá), in the same order. A line missing from one of them fails the build. `lib/i18n.test.ts` catches the rest, such as help text that calls a button by its old name.
+- **Review**: a machine wrote the Naijá and Yorùbá, and only some of the Yorùbá terms were checked against published text. Have a fluent speaker read both files.
+- **Addresses**: each page is built once per language, at `/`, `/pcm` and `/yo`, and the same for `/embed`. A choice is kept in a `pigin-lang` cookie, and `/` opens in that language from then on (`next.config.ts`).
+- **Switching** changes the text in place, so what the visitor has typed, translated and recorded stays. A message kept in state is a function of the text (`Notice` in `lib/i18n/en.ts`), so it changes too.
+
+What the AI Gateway itself says about a failure, and the note about a missing credential, stay in English.
 
 ## Run locally
 
@@ -74,7 +85,7 @@ Preferred production setup: enable AI Gateway for the project and **do not** put
 
 If the project does not use AI Gateway, set one of `AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` in the project’s environment variables. Leave them out of git.
 
-Vercel Web Analytics is on. It records page views only (visitors, countries, and referrers). Translation text, speech, bookmarks, and corrections are not sent.
+Vercel Web Analytics is on. It records page views of the home page only (visitors, countries, and referrers), and a change of site language counts as one. Translation text, speech, bookmarks, and corrections are not sent.
 
 ## Browser speech
 
@@ -147,7 +158,7 @@ npm run lint   # eslint
 { "text": "Good morning", "language": "naija", "model": "openai/gpt-5.4" }
 ```
 
-`language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, and shows each translation as soon as it arrives. A gateway rejection is returned as `error` and shown in that language’s band, with a button to try that language again.
+`language` is `naija` or `yoruba`. `model` is one of `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-5.4`, `google/gemini-2.5-flash-lite`, or `google/gemini-3.1-flash-lite`. If `model` is omitted, `openai/gpt-6-astra` is used. `text` is required and capped at 4000 characters. The page sends two of these requests, one for each language, and shows each translation as soon as it arrives. A gateway rejection is returned as `error` and shown in that language’s band, with a button to try that language again. When the model is what failed, `reason` (`rejected`, `failed` or `empty`), `model` and `detail` say the same in parts, so the page can word it in the language of the site.
 
 Bookmarks and corrections are stored in the browser’s `localStorage`. They stay after a refresh, and saving one sends nothing. Opening one puts its text back in the bands, corrected if there is a correction. From there Speak sends it to the voice provider, and Try again sends the English to the translation model when a language was missing.
 
