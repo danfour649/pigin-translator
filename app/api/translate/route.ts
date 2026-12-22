@@ -11,7 +11,13 @@ import {
   gatewayConfigured,
   type ProviderName,
 } from "@/lib/provider";
+import { clientAddress } from "@/lib/rate-limit";
 import { translationFailureLog } from "@/lib/safe-error";
+import {
+  mayTranslate,
+  TRANSLATE_LIMITED,
+  translateCounterStore,
+} from "@/lib/translate-guard";
 import {
   DEFAULT_TRANSLATION_MODEL_ID,
   isTranslationModelId,
@@ -80,6 +86,14 @@ export async function POST(request: Request) {
       `${model.label} was not called. The AI Gateway is not configured. On Vercel, enable AI Gateway. Locally, set AI_GATEWAY_API_KEY or VERCEL_OIDC_TOKEN.`,
     );
   }
+
+  const allowed = await mayTranslate({
+    ip: clientAddress(request.headers),
+    textLength: parsed.text.length,
+    now: Date.now(),
+    store: translateCounterStore(),
+  });
+  if (!allowed) return errorResponse(429, TRANSLATE_LIMITED);
 
   try {
     const result = await generateText({
