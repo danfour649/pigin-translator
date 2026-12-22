@@ -230,7 +230,7 @@ export function ResultPane({
             </p>
           )}
           {side.error ? (
-            <div className="on-white mt-3 rounded-xl bg-white px-4 py-3">
+            <div className="on-paper mt-3 rounded-xl bg-paper px-4 py-3">
               <p role="alert" className="text-base text-alert">
                 {side.error(t)}
               </p>
@@ -239,7 +239,7 @@ export function ResultPane({
                   type="button"
                   onClick={onRetry}
                   aria-label={named(t.result.tryAgain)}
-                  className="mt-2 h-11 rounded-full bg-mist px-5 font-semibold text-field hover:bg-mint"
+                  className="mt-2 h-11 rounded-full bg-mist px-5 font-semibold text-leaf hover:bg-fog"
                 >
                   {t.result.tryAgain}
                 </button>
@@ -411,7 +411,7 @@ export function SpeedControl({
         {PLAYBACK_SPEEDS.map((option) => (
           <label
             key={option}
-            className="relative flex h-10 min-w-14 cursor-pointer items-center justify-center rounded-full px-3 text-sm font-semibold tabular-nums hover:text-field has-checked:bg-flag has-checked:text-white"
+            className="relative flex h-10 min-w-14 cursor-pointer items-center justify-center rounded-full px-3 text-sm font-semibold tabular-nums hover:text-leaf has-checked:bg-flag has-checked:text-white"
           >
             <input
               type="radio"
@@ -499,7 +499,7 @@ function LearnPlayer({
   return (
     <div
       ref={rootRef}
-      className="on-white mt-4 scroll-my-6 rounded-2xl bg-white p-4"
+      className="on-paper mt-4 scroll-my-6 rounded-2xl bg-paper p-4"
     >
       <div className="flex items-center gap-3">
         <button
@@ -507,7 +507,7 @@ function LearnPlayer({
           onClick={togglePlay}
           disabled={!url}
           aria-label={playing ? learn.pause : learn.play}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-flag text-white hover:bg-forest disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-flag text-white hover:bg-press disabled:cursor-not-allowed disabled:opacity-40"
         >
           {playing ? <PauseIcon /> : <PlayIcon />}
         </button>
@@ -526,7 +526,7 @@ function LearnPlayer({
                 speaker.currentTime = Number(event.target.value);
               }
             }}
-            className="block w-full accent-flag"
+            className="block w-full accent-leaf"
           />
           <p className="mt-1 text-sm text-soft tabular-nums">
             {formatClock(current)} / {formatClock(duration)}
@@ -538,7 +538,7 @@ function LearnPlayer({
         <button
           type="button"
           onClick={wordsActive ? onStop : onWords}
-          className="h-10 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-mint"
+          className="h-10 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-fog"
         >
           {wordsActive ? learn.stopWords : learn.words}
         </button>
@@ -552,7 +552,7 @@ function LearnPlayer({
           }}
           disabled={!loaded}
           aria-label={learn.back}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-mint disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-fog disabled:cursor-not-allowed disabled:opacity-50"
         >
           <ReplayIcon className="h-4 w-4" />
           5s
@@ -567,7 +567,7 @@ function LearnPlayer({
             if (speaker && url && speaker.src === url) speaker.loop = next;
           }}
           className={`inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold ${
-            loop ? "bg-flag text-white" : "bg-mist hover:bg-mint"
+            loop ? "bg-flag text-white" : "bg-mist hover:bg-fog"
           }`}
         >
           <LoopIcon className="h-4 w-4" />

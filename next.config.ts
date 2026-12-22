@@ -5,6 +5,10 @@ import type { NextConfig } from "next";
 const PAGES = ["", "/embed"];
 
 const nextConfig: NextConfig = {
+  // The root layout is under app/[lang], so an address with no page has no
+  // layout. This lets app/global-not-found.tsx answer it.
+  experimental: { globalNotFound: true },
+
   async headers() {
     return [
       {

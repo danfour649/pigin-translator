@@ -209,4 +209,8 @@ export const yo: Strings = {
       "Pigin Translator láti ọwọ́ {company}, ìtumọ̀ kọ̀ǹpútà tí ẹnikẹ́ni lè lò.",
     openSite: "Ṣí ìkànnì kíkún",
   },
+  notFound: {
+    title: "Kò sí ojú ìwé níbí.",
+    home: "Ṣí Pigin",
+  },
 };

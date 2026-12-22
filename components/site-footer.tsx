@@ -4,7 +4,7 @@ import { Adire, Logo } from "@/components/brand";
 import { useStrings } from "@/components/locale";
 
 const LINK =
-  "font-semibold text-flag underline underline-offset-4 hover:text-forest";
+  "font-semibold text-leaf underline underline-offset-4 hover:text-ink";
 
 export function SiteFooter() {
   const { footer } = useStrings();

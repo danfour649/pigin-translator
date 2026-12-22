@@ -17,7 +17,8 @@ The page is laid out as the Nigerian flag. English goes in the white band, and N
 - **Eagle** (`lib/eagle.ts`, `components/brand.tsx`): an original drawing that takes its stance from the Super Eagles crest, with arched wings and the head turned to the right. It stands on a dùndún, the talking drum, where the crest has a football. It is not the crest, which belongs to the Nigeria Football Federation. `app/icon.svg`, `app/apple-icon.png` and the home screen icons in `public/` use the head and shoulders alone, which hold up at small sizes.
 - **Cloth** (`public/adire.svg`): an adire-inspired repeat, used as a CSS mask through the `.adire` class so it takes any colour.
 - **Type**: Ojuju for display and Radio Canada for text. Both stack a dot below and a tone mark on one letter (ẹ́, ọ̀). Many fonts do not, so check a line of Yorùbá before changing either.
-- **Colour**: tokens are at the top of `app/globals.css`.
+- **Colour**: tokens for both themes are at the top of `app/globals.css`. `lib/theme.test.ts` checks that words stay readable on every surface.
+- **Dark mode** (`lib/theme.ts`): the green bands stay, a step deeper, and the white of the page turns to a green close to black, with white words. It follows the visitor's device until they press the switch in the header. The choice is kept in their browser.
 
 The layout responds to its container rather than the window, so `/embed` adapts to the width of the frame it is placed in. A site that embeds it needs `allow="microphone"` on the frame for visitors to speak their English. Side by side, the bands share two grid rows (`.flag-rows` in `app/globals.css`), which keeps Translate on the first screen whatever opens under a translation.
 
@@ -27,7 +28,7 @@ The menu in the header sets the language the site is read in. It does not change
 
 - **Text** is in `lib/i18n`: `en.ts`, `pcm.ts` (Naijá) and `yo.ts` (Yorùbá), in the same order. A line missing from one of them fails the build. `lib/i18n.test.ts` catches the rest, such as help text that calls a button by its old name.
 - **Review**: a machine wrote the Naijá and Yorùbá, and only some of the Yorùbá terms were checked against published text. Have a fluent speaker read both files.
-- **Addresses**: each page is built once per language, at `/`, `/pcm` and `/yo`, and the same for `/embed`. A choice is kept in a `pigin-lang` cookie, and `/` opens in that language from then on (`next.config.ts`).
+- **Addresses**: each page is built once per language, at `/`, `/pcm` and `/yo`, and the same for `/embed`. A choice is kept in a `pigin-lang` cookie, and `/` opens in that language from then on (`next.config.ts`). An address with no page says so in all three (`app/global-not-found.tsx`).
 - **Switching** changes the text in place, so what the visitor has typed, translated and recorded stays. A message kept in state is a function of the text (`Notice` in `lib/i18n/en.ts`), so it changes too.
 
 What the AI Gateway itself says about a failure, and the note about a missing credential, stay in English.

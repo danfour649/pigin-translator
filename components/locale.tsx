@@ -88,7 +88,7 @@ export function LanguageMenu() {
             key={code}
             value={code}
             lang={code}
-            className="bg-white text-ink"
+            className="bg-paper text-ink"
           >
             {LOCALE_NAMES[code]}
           </option>

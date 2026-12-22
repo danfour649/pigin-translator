@@ -1118,7 +1118,7 @@ export function Translator() {
       >
         <section
           aria-labelledby="english-title"
-          className="on-white bg-white px-5 pt-4 pb-8 @2xl:col-span-2 @2xl:px-8 @5xl:order-2 @5xl:col-span-1 @5xl:row-span-2 @5xl:grid @5xl:grid-cols-1 @5xl:grid-rows-subgrid @5xl:pt-(--flag-top) @7xl:px-10"
+          className="on-paper bg-paper px-5 pt-4 pb-8 @2xl:col-span-2 @2xl:px-8 @5xl:order-2 @5xl:col-span-1 @5xl:row-span-2 @5xl:grid @5xl:grid-cols-1 @5xl:grid-rows-subgrid @5xl:pt-(--flag-top) @7xl:px-10"
         >
           {/*
            * This band keeps to the first screen even when a translation runs
@@ -1157,14 +1157,14 @@ export function Translator() {
                     void onTranslate();
                   }
                 }}
-                className={`field-sizing-content max-h-[45svh] w-full flex-1 resize-none rounded-2xl border-2 border-flag bg-white px-4 py-3 font-medium placeholder:font-normal placeholder:text-soft/75 @5xl:max-h-[36svh] ${boxHeight} ${phraseSize(text.length)}`}
+                className={`field-sizing-content max-h-[45svh] w-full flex-1 resize-none rounded-2xl border-2 border-flag bg-paper px-4 py-3 font-medium placeholder:font-normal placeholder:text-soft/75 @5xl:max-h-[36svh] ${boxHeight} ${phraseSize(text.length)}`}
               />
               {text ? (
                 <div className="mt-1 flex h-11 items-center gap-3 text-sm text-soft">
                   <button
                     type="button"
                     onClick={clearText}
-                    className="-ml-3 h-11 rounded-full px-3 font-semibold text-field hover:bg-mist"
+                    className="-ml-3 h-11 rounded-full px-3 font-semibold text-leaf hover:bg-mist"
                   >
                     {t.english.clear}
                   </button>
@@ -1185,7 +1185,7 @@ export function Translator() {
                       type="button"
                       lang="en"
                       onClick={() => setText(phrase)}
-                      className="min-h-10 rounded-full bg-mist px-3 py-2 text-left text-sm hover:bg-mint @5xl:short:nth-[n+3]:hidden"
+                      className="min-h-10 rounded-full bg-mist px-3 py-2 text-left text-sm hover:bg-fog @5xl:short:nth-[n+3]:hidden"
                     >
                       {phrase}
                     </button>
@@ -1207,7 +1207,7 @@ export function Translator() {
                 className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40 ${
                   listening
                     ? "listening bg-flag text-white"
-                    : "bg-mist text-flag hover:bg-mint"
+                    : "bg-mist text-leaf hover:bg-fog"
                 }`}
               >
                 <MicIcon className="h-6 w-6" />
@@ -1217,7 +1217,7 @@ export function Translator() {
                 onClick={() => void onTranslate()}
                 disabled={draft.length === 0}
                 aria-disabled={translating || undefined}
-                className="flex h-14 flex-1 items-center justify-center gap-3 rounded-full bg-flag px-6 text-lg font-semibold text-white hover:bg-forest disabled:cursor-not-allowed disabled:bg-mist disabled:text-soft aria-disabled:cursor-progress aria-disabled:hover:bg-flag"
+                className="flex h-14 flex-1 items-center justify-center gap-3 rounded-full bg-flag px-6 text-lg font-semibold text-white hover:bg-press disabled:cursor-not-allowed disabled:bg-mist disabled:text-soft aria-disabled:cursor-progress aria-disabled:hover:bg-flag"
               >
                 {translating ? <ToneBars /> : null}
                 {translating ? t.english.translating : t.english.translate}
@@ -1229,7 +1229,7 @@ export function Translator() {
                 aria-disabled={activeSaved || undefined}
                 aria-label={activeSaved ? t.save.savedThis : t.save.saveThis}
                 title={activeSaved ? t.save.savedHere : t.save.save}
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-mist text-flag hover:bg-mint disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-mist text-leaf hover:bg-fog disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <BookmarkIcon className="h-6 w-6" filled={activeSaved} />
               </button>
@@ -1296,7 +1296,7 @@ export function Translator() {
             {TRANSLATION_MODELS.map((model) => (
               <label
                 key={model.id}
-                className="relative flex h-10 cursor-pointer items-center rounded-full bg-mist px-4 text-sm font-semibold hover:bg-mint has-checked:bg-flag has-checked:text-white"
+                className="relative flex h-10 cursor-pointer items-center rounded-full bg-mist px-4 text-sm font-semibold hover:bg-fog has-checked:bg-flag has-checked:text-white"
               >
                 <input
                   type="radio"

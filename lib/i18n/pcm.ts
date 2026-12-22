@@ -204,4 +204,8 @@ export const pcm: Strings = {
       "Pigin Translator, from {company}. Computer translation wey anybody fit use.",
     openSite: "Open the full site",
   },
+  notFound: {
+    title: "No page dey here.",
+    home: "Open Pigin",
+  },
 };

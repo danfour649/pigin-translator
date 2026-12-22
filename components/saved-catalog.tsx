@@ -74,7 +74,7 @@ export function SavedCatalog({
         type="button"
         autoFocus
         onClick={undoRemove}
-        className="h-11 shrink-0 rounded-full bg-white px-5 text-sm font-semibold text-field hover:bg-mint"
+        className="h-11 shrink-0 rounded-full bg-paper px-5 text-sm font-semibold text-leaf hover:bg-fog"
       >
         {t.undo}
       </button>
@@ -198,14 +198,14 @@ export function SavedCatalog({
                       <div className="mt-4 flex flex-wrap gap-2">
                         <button
                           type="submit"
-                          className="h-11 rounded-full bg-flag px-5 text-sm font-semibold text-white hover:bg-forest"
+                          className="h-11 rounded-full bg-flag px-5 text-sm font-semibold text-white hover:bg-press"
                         >
                           {t.saveCorrection}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="h-11 rounded-full bg-mist px-5 text-sm font-semibold hover:bg-mint"
+                          className="h-11 rounded-full bg-mist px-5 text-sm font-semibold hover:bg-fog"
                         >
                           {t.cancel}
                         </button>
@@ -216,21 +216,21 @@ export function SavedCatalog({
                       <button
                         type="button"
                         onClick={() => onOpen(item)}
-                        className="h-11 rounded-full px-3 text-sm font-semibold text-field hover:bg-mist"
+                        className="h-11 rounded-full px-3 text-sm font-semibold text-leaf hover:bg-mist"
                       >
                         {t.open}
                       </button>
                       <button
                         type="button"
                         onClick={() => openCorrection(item)}
-                        className="h-11 rounded-full px-3 text-sm font-semibold text-field hover:bg-mist"
+                        className="h-11 rounded-full px-3 text-sm font-semibold text-leaf hover:bg-mist"
                       >
                         {item.correction ? t.edit : t.add}
                       </button>
                       <button
                         type="button"
                         onClick={() => remove(item, index)}
-                        className="h-11 rounded-full px-3 text-sm font-semibold text-field hover:bg-mist"
+                        className="h-11 rounded-full px-3 text-sm font-semibold text-leaf hover:bg-mist"
                       >
                         {t.remove}
                       </button>
@@ -265,7 +265,7 @@ function SavedText({
 }) {
   return (
     <div className={`px-5 py-4 ${className}`}>
-      <p className="text-sm font-semibold text-field">{label}</p>
+      <p className="text-sm font-semibold text-leaf">{label}</p>
       {text ? (
         <p
           lang={lang}
@@ -292,7 +292,7 @@ function CorrectionLine({
   if (!text) return null;
   return (
     <>
-      <dt className="text-sm leading-6 font-semibold text-flag">{label}</dt>
+      <dt className="text-sm leading-6 font-semibold text-leaf">{label}</dt>
       <dd lang={lang} className="mb-2 break-words @2xl:mb-0">
         {text}
       </dd>
@@ -347,7 +347,7 @@ function CorrectionField({
         value={value}
         rows={2}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 block w-full resize-y rounded-xl border-2 border-flag bg-white px-3 py-2 text-base"
+        className="mt-1 block w-full resize-y rounded-xl border-2 border-flag bg-paper px-3 py-2 text-base"
       />
       {letters ? (
         <div
@@ -364,7 +364,7 @@ function CorrectionField({
               // Keep the caret where it is in the text.
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => insert(letter.insert)}
-              className="h-11 w-11 rounded-xl bg-mist text-xl font-semibold hover:bg-mint"
+              className="h-11 w-11 rounded-xl bg-mist text-xl font-semibold hover:bg-fog"
             >
               {letter.show}
             </button>

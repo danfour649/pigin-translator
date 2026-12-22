@@ -208,6 +208,10 @@ export const en = {
       "Pigin Translator by {company}, computer translation anyone can use.",
     openSite: "Open the full site",
   },
+  notFound: {
+    title: "There is no page here.",
+    home: "Open Pigin",
+  },
 };
 
 export type Strings = typeof en;

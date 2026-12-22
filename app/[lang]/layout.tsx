@@ -1,5 +1,6 @@
 import { LocaleProvider } from "@/components/locale";
 import { WebAnalytics } from "@/components/web-analytics";
+import { FONTS } from "@/lib/fonts";
 import { STRINGS } from "@/lib/i18n";
 import {
   LOCALES,
@@ -8,27 +9,9 @@ import {
   type Locale,
 } from "@/lib/i18n/locales";
 import { SHARE_CARD } from "@/lib/share-card";
+import { THEME_SCRIPT } from "@/lib/theme";
 import type { Metadata, Viewport } from "next";
-import { Ojuju, Radio_Canada } from "next/font/google";
 import "../globals.css";
-
-/*
- * Both faces were picked because they stack a dot below and a tone mark on
- * the same letter (ẹ́, ọ̀, ṣ). Many popular sans faces do not, so check a line
- * of Yorùbá before swapping either one. Google serves the combining tone
- * marks, ẹ and ọ in the "vietnamese" subset. Ojuju is by a Nigerian foundry.
- */
-const display = Ojuju({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-ojuju",
-  display: "swap",
-});
-
-const sans = Radio_Canada({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-radio-canada",
-  display: "swap",
-});
 
 /** Every page is built once in each language. Any other word here is a 404. */
 export const dynamicParams = false;
@@ -80,8 +63,12 @@ export async function generateMetadata({
   };
 }
 
+/** --field in each theme, so a phone's own bar runs into the green strip. */
 export const viewport: Viewport = {
-  themeColor: "#00784a",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#00784a" },
+    { media: "(prefers-color-scheme: dark)", color: "#005c39" },
+  ],
 };
 
 const jsonLd = {
@@ -108,8 +95,13 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
-      className={`${display.variable} ${sans.variable} h-full antialiased`}
+      className={`${FONTS} h-full antialiased`}
+      // The script below adds the theme before React compares the two.
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <script
           type="application/ld+json"
