@@ -176,6 +176,18 @@ body {
   }
 }
 
+/*
+ * In the embed the band must size to its content, not to the frame: the
+ * home page's --flag-h is 92svh, and inside an iframe svh is the frame's
+ * own height, so a taller frame just grew a taller band and left a dead
+ * strip of row under the fitted panes. Auto bands end that loop (this
+ * rule intentionally comes last: it outranks the tier copies above).
+ */
+.embed-frame .flag-rows {
+  --flag-h: auto;
+  --band-h: auto;
+}
+
 /* Adire cloth: public/adire.svg as a mask, tinted by the current text colour. */
 .adire {
   background-color: currentColor;
