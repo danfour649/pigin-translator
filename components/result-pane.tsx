@@ -165,7 +165,7 @@ export function ResultPane({
     <section
       ref={ref}
       aria-labelledby={titleId}
-      className={`on-green relative isolate overflow-hidden bg-field px-5 pt-8 pb-8 ${embed ? "@2xl:grid @2xl:grid-cols-1 @2xl:self-start @2xl:px-8 @4xl:pt-(--flag-top)" : "@2xl:row-span-2 @2xl:grid @2xl:grid-cols-1 @2xl:grid-rows-subgrid @2xl:px-8 @5xl:pt-(--flag-top)"} ${
+      className={`on-green relative isolate overflow-hidden bg-field px-5 pt-8 pb-8 ${embed ? "@2xl:row-span-2 @2xl:grid @2xl:grid-cols-1 @2xl:grid-rows-subgrid @2xl:px-8 @4xl:pt-(--flag-top)" : "@2xl:row-span-2 @2xl:grid @2xl:grid-cols-1 @2xl:grid-rows-subgrid @2xl:px-8 @5xl:pt-(--flag-top)"} ${
         edge === "left" ? "@7xl:pr-10 @7xl:pl-24" : "@7xl:pr-24 @7xl:pl-10"
       } ${className ?? ""}`}
     >
