@@ -1,7 +1,6 @@
 import { PageHeading } from "@/components/locale";
 import { EmbedFooter } from "@/components/site-footer";
 import { EmbedHeader } from "@/components/site-header";
-import { SpeechNotes } from "@/components/speech-notes";
 import { Translator } from "@/components/translator";
 import { STRINGS } from "@/lib/i18n";
 import { toLocale } from "@/lib/i18n/locales";
@@ -27,7 +26,6 @@ export default function EmbedPage() {
       <main>
         <PageHeading embed />
         <Translator embed />
-        <SpeechNotes />
       </main>
       <EmbedFooter />
     </div>
