@@ -86,6 +86,7 @@ export function phraseSize(length: number) {
 
 export function ResultPane({
   ref,
+  embed,
   language,
   side,
   clip,
@@ -114,6 +115,8 @@ export function ResultPane({
   onShare,
 }: {
   ref?: Ref<HTMLElement>;
+  /** Embed variant: wide tier engages at @4xl and panes fit their content. */
+  embed?: boolean;
   language: LanguageId;
   side: Side;
   clip: SavedCloudAudio | null;
@@ -162,13 +165,13 @@ export function ResultPane({
     <section
       ref={ref}
       aria-labelledby={titleId}
-      className={`on-green relative isolate overflow-hidden bg-field px-5 pt-8 pb-8 @2xl:row-span-2 @2xl:grid @2xl:grid-cols-1 @2xl:grid-rows-subgrid @2xl:px-8 @5xl:pt-(--flag-top) ${
+      className={`on-green relative isolate overflow-hidden bg-field px-5 pt-8 pb-8 ${embed ? "@2xl:grid @2xl:grid-cols-1 @2xl:self-start @2xl:px-8 @4xl:pt-(--flag-top)" : "@2xl:row-span-2 @2xl:grid @2xl:grid-cols-1 @2xl:grid-rows-subgrid @2xl:px-8 @5xl:pt-(--flag-top)"} ${
         edge === "left" ? "@7xl:pr-10 @7xl:pl-24" : "@7xl:pr-24 @7xl:pl-10"
       } ${className ?? ""}`}
     >
       <EagleWing
         side={edge}
-        className={`pointer-events-none absolute top-0 -z-10 h-[22rem] text-forest/30 @2xl:h-[28rem] @5xl:top-[calc(var(--flag-h)*0.18)] @5xl:h-[calc(var(--flag-h)*0.82)] ${
+        className={`pointer-events-none absolute top-0 -z-10 h-[22rem] text-forest/30 @2xl:h-[28rem] ${embed ? "@4xl:top-[calc(var(--flag-h)*0.18)] @4xl:h-[calc(var(--flag-h)*0.82)]" : "@5xl:top-[calc(var(--flag-h)*0.18)] @5xl:h-[calc(var(--flag-h)*0.82)]"} ${
           edge === "left" ? "right-0" : "left-0"
         }`}
       />
@@ -186,7 +189,7 @@ export function ResultPane({
 
         <div
           aria-live="polite"
-          className="mt-6 flex min-h-28 flex-1 flex-col @5xl:mt-8"
+          className={`mt-6 flex min-h-28 flex-1 flex-col ${embed ? "@4xl:mt-8" : "@5xl:mt-8"}`}
         >
           {side.text ? (
             <>

@@ -87,7 +87,7 @@ export function SavedCatalog({
     <section
       id="saved"
       aria-labelledby="saved-translations"
-      className="px-5 py-12 @2xl:px-8 @5xl:py-16 @7xl:px-12"
+      className="mx-auto w-full max-w-7xl px-5 py-12 @2xl:px-8 @5xl:py-16 @7xl:px-12"
     >
       <h2 id="saved-translations" className="display text-4xl">
         {t.title}

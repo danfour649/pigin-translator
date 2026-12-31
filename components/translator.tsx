@@ -115,7 +115,7 @@ const EMPTY_SIDES: Record<LanguageId, Side> = {
   yoruba: blankSide(),
 };
 
-export function Translator() {
+export function Translator({ embed = false }: { embed?: boolean } = {}) {
   const t = useStrings();
   const [text, setText] = useState("");
   const [modelId, setModelId] = useState<TranslationModelId>(
@@ -1071,6 +1071,7 @@ export function Translator() {
     const entryId = active?.id ?? null;
     return (
       <ResultPane
+        embed={embed}
         ref={language === "naija" ? resultsRef : undefined}
         language={language}
         edge={edge}
@@ -1121,21 +1122,21 @@ export function Translator() {
        */}
       <div
         ref={flagRef}
-        className="flag-rows grid grid-cols-1 @2xl:grid-cols-2 @5xl:grid-cols-3"
+        className={`flag-rows grid grid-cols-1 @2xl:grid-cols-2 ${embed ? "@4xl:grid-cols-3" : "@5xl:grid-cols-3"}`}
       >
         <section
           aria-labelledby="english-title"
-          className="on-paper bg-paper px-5 pt-4 pb-8 @2xl:col-span-2 @2xl:px-8 @5xl:order-2 @5xl:col-span-1 @5xl:row-span-2 @5xl:grid @5xl:grid-cols-1 @5xl:grid-rows-subgrid @5xl:pt-(--flag-top) @7xl:px-10"
+          className={`on-paper bg-paper px-5 pt-4 pb-8 @2xl:col-span-2 @2xl:px-8 ${embed ? "@4xl:order-2 @4xl:col-span-1 @4xl:row-span-2 @4xl:grid @4xl:grid-cols-1 @4xl:grid-rows-subgrid @4xl:pt-(--flag-top)" : "@5xl:order-2 @5xl:col-span-1 @5xl:row-span-2 @5xl:grid @5xl:grid-cols-1 @5xl:grid-rows-subgrid @5xl:pt-(--flag-top)"} @7xl:px-10`}
         >
           {/*
            * This band keeps to the first screen even when a translation runs
            * longer. The space below lines Translate up with Speak, which has
            * a row of icons under it.
            */}
-          <div className="flex flex-col @5xl:min-h-[calc(var(--band-h)-var(--flag-top))] @5xl:self-start @5xl:pb-13">
+          <div className={`flex flex-col ${embed ? "@4xl:min-h-[calc(var(--band-h)-var(--flag-top))] @4xl:self-start @4xl:pb-13" : "@5xl:min-h-[calc(var(--band-h)-var(--flag-top))] @5xl:self-start @5xl:pb-13"}`}>
             <h2 id="english-title" className="display pane-title">
-              <span className="@5xl:block">{t.english.title[0]}</span>{" "}
-              <span className="@5xl:block">{t.english.title[1]}</span>
+              <span className={embed ? "@4xl:block" : "@5xl:block"}>{t.english.title[0]}</span>{" "}
+              <span className={embed ? "@4xl:block" : "@5xl:block"}>{t.english.title[1]}</span>
             </h2>
             <p aria-live="polite" className="mt-2 text-base text-soft">
               {listening
@@ -1145,7 +1146,7 @@ export function Translator() {
                   : t.english.hintNoMicrophone}
             </p>
 
-            <div className="mt-6 flex flex-1 flex-col @5xl:mt-8">
+            <div className={`mt-6 flex flex-1 flex-col ${embed ? "@4xl:mt-8" : "@5xl:mt-8"}`}>
               <label htmlFor="english" className="sr-only">
                 {t.english.label}
               </label>
@@ -1164,7 +1165,7 @@ export function Translator() {
                     void onTranslate();
                   }
                 }}
-                className={`field-sizing-content max-h-[45svh] w-full flex-1 resize-none rounded-2xl border-2 border-flag bg-paper px-4 py-3 font-medium placeholder:font-normal placeholder:text-soft/75 @5xl:max-h-[36svh] ${boxHeight} ${phraseSize(text.length)}`}
+                className={`field-sizing-content max-h-[45svh] w-full flex-1 resize-none rounded-2xl border-2 border-flag bg-paper px-4 py-3 font-medium placeholder:font-normal placeholder:text-soft/75 ${embed ? "@4xl:max-h-[36svh]" : "@5xl:max-h-[36svh]"} ${boxHeight} ${phraseSize(text.length)}`}
               />
               {text ? (
                 <div className="mt-1 flex h-11 items-center gap-3 text-sm text-soft">
@@ -1192,7 +1193,7 @@ export function Translator() {
                       type="button"
                       lang="en"
                       onClick={() => setText(phrase)}
-                      className="min-h-10 rounded-full bg-mist px-3 py-2 text-left text-sm hover:bg-fog @5xl:short:nth-[n+3]:hidden"
+                      className={`min-h-10 rounded-full bg-mist px-3 py-2 text-left text-sm hover:bg-fog ${embed ? "@4xl:short:nth-[n+3]:hidden" : "@5xl:short:nth-[n+3]:hidden"}`}
                     >
                       {phrase}
                     </button>
@@ -1269,11 +1270,11 @@ export function Translator() {
           </div>
         </section>
 
-        {resultPane("naija", "left", "@5xl:order-1")}
+        {resultPane("naija", "left", embed ? "@4xl:order-1" : "@5xl:order-1")}
         {resultPane(
           "yoruba",
           "right",
-          "border-t border-white/40 @2xl:border-t-0 @2xl:border-l @5xl:order-3 @5xl:border-l-0",
+          embed ? "border-t border-white/40 @2xl:border-t-0 @2xl:border-l @4xl:order-3 @4xl:border-l-0" : "border-t border-white/40 @2xl:border-t-0 @2xl:border-l @5xl:order-3 @5xl:border-l-0",
         )}
         {/* On a phone the English box and its Save button are a screen away. */}
         {active ? (
@@ -1302,7 +1303,7 @@ export function Translator() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-start justify-between gap-x-12 gap-y-6 border-b border-line px-5 py-6 @2xl:px-8 @7xl:px-12">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-start justify-between gap-x-12 gap-y-6 border-b border-line px-5 py-6 @2xl:px-8 @7xl:px-12">
         <fieldset className="min-w-0">
           <legend className="text-sm font-semibold">{t.models.legend}</legend>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -1334,7 +1335,7 @@ export function Translator() {
       {history.length > 1 ? (
         <section
           aria-labelledby="session-title"
-          className="border-b border-line px-5 py-10 @2xl:px-8 @7xl:px-12"
+          className="mx-auto w-full max-w-7xl border-b border-line px-5 py-10 @2xl:px-8 @7xl:px-12"
         >
           <h2 id="session-title" className="display text-3xl">
             {t.session}
