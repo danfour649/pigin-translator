@@ -153,6 +153,29 @@ body {
   }
 }
 
+/*
+ * The embed gets the wide band treatment early, from 56rem: an embedding
+ * page gives the frame about 1000px, which never reaches the home page's
+ * 64rem tier, so without this the translator stacks in its phone layout
+ * inside a desktop page. Scoped to .embed-frame so home is untouched.
+ */
+@container (min-width: 56rem) {
+  .embed-frame .pane-title {
+    font-size: clamp(2.75rem, min(4.6cqi, 8.4svh), 5.25rem);
+  }
+
+  .embed-frame .flag-rows {
+    grid-template-rows: minmax(var(--band-h), auto) minmax(5.5rem, auto) 3rem;
+  }
+}
+
+@container (min-width: 80rem) {
+  .embed-frame .flag-rows {
+    --band-h: calc(var(--flag-h) - 5.5rem);
+    grid-template-rows: minmax(var(--band-h), auto) minmax(5.5rem, auto);
+  }
+}
+
 /* Adire cloth: public/adire.svg as a mask, tinted by the current text colour. */
 .adire {
   background-color: currentColor;

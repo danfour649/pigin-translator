@@ -22,11 +22,11 @@ export async function generateMetadata({
  */
 export default function EmbedPage() {
   return (
-    <div className="@container flex-1 [--flag-top:2.5rem]">
+    <div className="embed-frame @container flex-1 [--flag-top:2.5rem]">
       <EmbedHeader />
       <main>
         <PageHeading embed />
-        <Translator />
+        <Translator embed />
         <SpeechNotes />
       </main>
       <EmbedFooter />
